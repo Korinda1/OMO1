@@ -1,0 +1,3575 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pražírna Zrnko IS — TO-BE Prototyp</title>
+    <!-- Tailwind CSS pro okamžité stylování -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React 18 a ReactDOM přes CDN -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel pro překlad JSX přímo v prohlížeči -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide ikony pro web -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+      body {
+        font-family: 'Inter', sans-serif;
+      }
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+    </style>
+  </head>
+  <body class="bg-[#FAF7F2] text-[#2C1E16]">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useMemo, useRef } = React;
+
+      // ========================================================================
+      // UNIVERZÁLNÍ KOMPONENTA PRO IKONY LUCIDE V ČISTÉM HTML
+      // ========================================================================
+      const Icon = ({ name, className = 'w-4 h-4' }) => {
+        const spanRef = useRef(null);
+        useEffect(() => {
+          if (spanRef.current && window.lucide) {
+            spanRef.current.innerHTML = `<i data-lucide="${name}"></i>`;
+            window.lucide.createIcons({
+              root: spanRef.current,
+              attrs: { class: className }
+            });
+          }
+        }, [name, className]);
+        return <span ref={spanRef} className="inline-flex items-center justify-center shrink-0" />;
+      };
+
+      // ========================================================================
+      // KONSTANTY A VÝCHOZÍ TESTOVACÍ DATA (PRO HAPPY PATH I VÝJIMKY)
+      // ========================================================================
+
+      const STORAGE_KEY = 'prazirna_is_tobe_html_v1';
+
+      const getInitialState = () => {
+        const now = new Date();
+        const minutesAgo = (m) => new Date(now.getTime() - m * 60000).toISOString();
+
+        return {
+          coffeeTypes: [
+            {
+              id: 'coffee-1',
+              nazev_kavy: 'Etiopie Yirgacheffe',
+              zeme_puvodu: 'Etiopie',
+              popis_chuti: 'Květinové tóny jasmínu, bergamot, broskev a svěží citrusová acidita.',
+              min_limit_balicku_ks: 5,
+              min_limit_neprazenych_kg: 15,
+              cena_250g: 269,
+              nakupni_cena_zrn_kg: 295,
+              provozni_naklad_balicek: 28,
+              aktivni: true
+            },
+            {
+              id: 'coffee-2',
+              nazev_kavy: 'Kolumbie Supremo Huila',
+              zeme_puvodu: 'Kolumbie',
+              popis_chuti: 'Sladký karamel, mléčná čokoláda, pečené lískové oříšky a jemné červené jablko.',
+              min_limit_balicku_ks: 6,
+              min_limit_neprazenych_kg: 15,
+              cena_250g: 249,
+              nakupni_cena_zrn_kg: 265,
+              provozni_naklad_balicek: 28,
+              aktivni: true
+            },
+            {
+              id: 'coffee-3',
+              nazev_kavy: 'Brazílie Santos Cerrado',
+              zeme_puvodu: 'Brazílie',
+              popis_chuti: 'Plné tělo, hořká čokoláda, pražené mandle, nugát a velmi nízká acidita.',
+              min_limit_balicku_ks: 8,
+              min_limit_neprazenych_kg: 20,
+              cena_250g: 219,
+              nakupni_cena_zrn_kg: 235,
+              provozni_naklad_balicek: 26,
+              aktivni: true
+            },
+            {
+              id: 'coffee-4',
+              nazev_kavy: 'Kostarika Tarrazú Honey',
+              zeme_puvodu: 'Kostarika',
+              popis_chuti: 'Medová sladkost, třtinový cukr, sušené meruňky a jemný kakaový dozvuk.',
+              min_limit_balicku_ks: 4,
+              min_limit_neprazenych_kg: 12,
+              cena_250g: 289,
+              nakupni_cena_zrn_kg: 320,
+              provozni_naklad_balicek: 30,
+              aktivni: true
+            }
+          ],
+          greenBeanStock: [
+            {
+              id_zasoby_zrn: 'gbs-1',
+              id_druhu: 'coffee-1',
+              aktualni_mnozstvi_kg: 28.5,
+              rezervovano_kg: 0,
+              datum_posledni_aktualizace: minutesAgo(120)
+            },
+            {
+              id_zasoby_zrn: 'gbs-2',
+              id_druhu: 'coffee-2',
+              aktualni_mnozstvi_kg: 22.0,
+              rezervovano_kg: 0,
+              datum_posledni_aktualizace: minutesAgo(120)
+            },
+            {
+              id_zasoby_zrn: 'gbs-3',
+              id_druhu: 'coffee-3',
+              aktualni_mnozstvi_kg: 9.5,
+              rezervovano_kg: 0,
+              datum_posledni_aktualizace: minutesAgo(90)
+            },
+            {
+              id_zasoby_zrn: 'gbs-4',
+              id_druhu: 'coffee-4',
+              aktualni_mnozstvi_kg: 18.0,
+              rezervovano_kg: 0,
+              datum_posledni_aktualizace: minutesAgo(120)
+            }
+          ],
+          packageStock: [
+            { id_zasoby_balicku: 'ps-1', id_druhu: 'coffee-1', gramaz_g: 250, dostupne_ks: 8, rezervovane_ks: 1 },
+            { id_zasoby_balicku: 'ps-2', id_druhu: 'coffee-1', gramaz_g: 500, dostupne_ks: 4, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-3', id_druhu: 'coffee-1', gramaz_g: 1000, dostupne_ks: 2, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-4', id_druhu: 'coffee-2', gramaz_g: 250, dostupne_ks: 0, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-5', id_druhu: 'coffee-2', gramaz_g: 500, dostupne_ks: 3, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-6', id_druhu: 'coffee-2', gramaz_g: 1000, dostupne_ks: 1, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-7', id_druhu: 'coffee-3', gramaz_g: 250, dostupne_ks: 10, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-8', id_druhu: 'coffee-3', gramaz_g: 500, dostupne_ks: 5, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-9', id_druhu: 'coffee-3', gramaz_g: 1000, dostupne_ks: 3, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-10', id_druhu: 'coffee-4', gramaz_g: 250, dostupne_ks: 3, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-11', id_druhu: 'coffee-4', gramaz_g: 500, dostupne_ks: 2, rezervovane_ks: 0 },
+            { id_zasoby_balicku: 'ps-12', id_druhu: 'coffee-4', gramaz_g: 1000, dostupne_ks: 1, rezervovane_ks: 0 }
+          ],
+          orders: [
+            {
+              id_objednavky: 'ord-1001',
+              cislo_objednavky: 'OBJ-2026-1001',
+              jmeno_zakaznika: 'Jan Novák',
+              kontakt_zakaznika: 'jan.novak@email.cz / +420 777 123 456',
+              datum_vytvoreni: minutesAgo(45),
+              datum_dokonceni: null,
+              polozky: [
+                {
+                  id_polozky: 'item-1001-1',
+                  id_druhu: 'coffee-1',
+                  gramaz_g: 250,
+                  pocet_ks: 1,
+                  jednotkova_cena: 269,
+                  stav_polozky: 'Rezervovano'
+                }
+              ],
+              celkova_cena: 269,
+              stav: 'KExpedici',
+              stav_platby: 'Nezaplaceno'
+            },
+            {
+              id_objednavky: 'ord-1000',
+              cislo_objednavky: 'OBJ-2026-1000',
+              jmeno_zakaznika: 'Petra Svobodová',
+              kontakt_zakaznika: 'petra.s@domena.cz',
+              datum_vytvoreni: minutesAgo(180),
+              datum_dokonceni: minutesAgo(165),
+              polozky: [
+                {
+                  id_polozky: 'item-1000-1',
+                  id_druhu: 'coffee-3',
+                  gramaz_g: 500,
+                  pocet_ks: 2,
+                  jednotkova_cena: 416,
+                  stav_polozky: 'Rezervovano'
+                },
+                {
+                  id_polozky: 'item-1000-2',
+                  id_druhu: 'coffee-1',
+                  gramaz_g: 250,
+                  pocet_ks: 1,
+                  jednotkova_cena: 269,
+                  stav_polozky: 'Rezervovano'
+                }
+              ],
+              celkova_cena: 1101,
+              stav: 'Dokoncena',
+              stav_platby: 'Zaplaceno'
+            }
+          ],
+          roastRequests: [
+            {
+              id_pozadavku: 'req-501',
+              zdroj: 'RanniKontrola',
+              id_objednavky: null,
+              id_polozky: null,
+              cislo_objednavky: null,
+              id_druhu: 'coffee-2',
+              gramaz_g: 250,
+              cilovy_pocet_balicku: 6,
+              potrebna_zrna_kg: 1.8,
+              datum_vytvoreni: minutesAgo(90),
+              stav: 'Ceka'
+            }
+          ],
+          batches: [
+            {
+              id_sarze: 'batch-901',
+              kod_sarze: 'SRZ-2026-0901',
+              id_pozadavku: 'req-500',
+              zdroj: 'RanniKontrola',
+              id_objednavky: null,
+              id_polozky: null,
+              cislo_objednavky: null,
+              id_druhu: 'coffee-1',
+              gramaz_g: 250,
+              cilovy_pocet_balicku: 4,
+              vstupni_hmotnost_kg: 1.2,
+              vystupni_hmotnost_kg: 1.02,
+              datum_prazeni: minutesAgo(30),
+              stav: 'Schvalena',
+              duvod_vyrazeni: null,
+              kontroly: [
+                {
+                  id_kontroly: 'qc-1',
+                  typ_kontroly: 'Prubezna',
+                  cas_mereni: '08:15 min (First Crack)',
+                  teplota_c: 204,
+                  vlhkost_pct: 10.8,
+                  vysledek: 'OK',
+                  poznamka: 'Rovnoměrný rozvoj zrna, čisté aroma.'
+                },
+                {
+                  id_kontroly: 'qc-2',
+                  typ_kontroly: 'Finalni',
+                  cas_mereni: '11:40 min (Drop)',
+                  teplota_c: 212,
+                  vlhkost_pct: 10.2,
+                  vysledek: 'OK',
+                  poznamka: 'Barva Agtron 58, schváleno k balení.'
+                }
+              ]
+            }
+          ],
+          supplierOrders: [],
+          greenBeanAlerts: [
+            {
+              id_alertu: 'alr-301',
+              id_druhu: 'coffee-3',
+              datum_vytvoreni: minutesAgo(90),
+              aktualni_kg: 9.5,
+              limit_kg: 20,
+              vyreseno: false
+            }
+          ],
+          receipts: [
+            {
+              id_dokladu: 'rec-1000',
+              cislo_dokladu: 'DOK-2026-1000',
+              id_objednavky: 'ord-1000',
+              cislo_objednavky: 'OBJ-2026-1000',
+              jmeno_zakaznika: 'Petra Svobodová',
+              polozky_popis: [
+                'Brazílie Santos Cerrado (500 g) × 2 ks — 832 Kč',
+                'Etiopie Yirgacheffe (250 g) × 1 ks — 269 Kč'
+              ],
+              castka: 1101,
+              zpusob_platby: 'Kartou',
+              datum_vystaveni: minutesAgo(165)
+            }
+          ],
+          auditLogs: [
+            {
+              id: 'log-1',
+              cas: minutesAgo(180),
+              role: 'Zákazník',
+              udalost: 'FP-1 / ST-03: Vytvořena vícepoložková objednávka OBJ-2026-1000 (2× Brazílie Santos 500g + 1× Etiopie 250g). Sklad ověřen < 1s -> Rezervováno.',
+              typ: 'info'
+            },
+            {
+              id: 'log-2',
+              cas: minutesAgo(165),
+              role: 'Obsluha',
+              udalost: 'FP-11 / ST-04: Potvrzena platba (Kartou, 1 101 Kč) pro OBJ-2026-1000. Vystaven doklad DOK-2026-1000 a odepsáno ze skladu.',
+              typ: 'success'
+            },
+            {
+              id: 'log-3',
+              cas: minutesAgo(90),
+              role: 'Systém (CRON 7:00)',
+              udalost: 'ST-01 & ST-02: Ranní kontrola zásob zjistila podlimitní balíčky (Kolumbie 250g: 0/6 ks) a podlimitní zrna (Brazílie: 9.5/20 kg).',
+              typ: 'warning'
+            },
+            {
+              id: 'log-4',
+              cas: minutesAgo(30),
+              role: 'Pražič',
+              udalost: 'PU-02 / FP-9: Šarže SRZ-2026-0901 (Etiopie Yirgacheffe) úspěšně upražena, schválena výstupní kontrolou a předána baliči.',
+              typ: 'success'
+            }
+          ]
+        };
+      };
+
+      // ========================================================================
+      // POMOCNÉ FUNKCE PRO VÝPOČTY A FORMÁTOVÁNÍ
+      // ========================================================================
+
+      const calculateUnitPrice = (base250gPrice, gramaz_g) => {
+        if (gramaz_g === 250) return base250gPrice;
+        if (gramaz_g === 500) return Math.round(base250gPrice * 1.9);
+        if (gramaz_g === 1000) return Math.round(base250gPrice * 3.6);
+        return base250gPrice;
+      };
+
+      const calculateRequiredGreenBeansKg = (gramaz_g, pocet_ks) => {
+        const roastedKg = (gramaz_g * pocet_ks) / 1000;
+        const greenKg = roastedKg * 1.2;
+        return Math.max(0.5, Number(greenKg.toFixed(2)));
+      };
+
+      const calculateItemCost = (coffee, gramaz_g, pocet_ks) => {
+        if (!coffee) return 0;
+        const greenBeansKg = calculateRequiredGreenBeansKg(gramaz_g, pocet_ks);
+        const beansCost = greenBeansKg * (coffee.nakupni_cena_zrn_kg || 260);
+        const packMultiplier = gramaz_g === 1000 ? 1.6 : gramaz_g === 500 ? 1.3 : 1.0;
+        const packagingAndLabor =
+          (coffee.provozni_naklad_balicek || 28) * packMultiplier * pocet_ks;
+        return Math.round(beansCost + packagingAndLabor);
+      };
+
+      const calculateBatchLoss = (batch, coffee) => {
+        const beanPricePerKg = coffee?.nakupni_cena_zrn_kg || 260;
+        const beansLoss = (batch.vstupni_hmotnost_kg || 0) * beanPricePerKg;
+        const energyAndLaborLoss = 45;
+        return Math.round(beansLoss + energyAndLaborLoss);
+      };
+
+      const formatDateTime = (isoString) => {
+        if (!isoString) return '—';
+        const d = new Date(isoString);
+        return d.toLocaleString('cs-CZ', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      };
+
+      const formatTimeOnly = (isoString) => {
+        if (!isoString) return '—';
+        return new Date(isoString).toLocaleTimeString('cs-CZ', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+      };
+
+      // ========================================================================
+      // HLAVNÍ APLIKACE
+      // ========================================================================
+
+      function App() {
+        const [state, setState] = useState(() => {
+          try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (parsed && Array.isArray(parsed.packageStock) && Array.isArray(parsed.greenBeanStock)) {
+                return parsed;
+              }
+            }
+          } catch (e) {
+            console.error('Chyba při načítání stavu z localStorage:', e);
+          }
+          return getInitialState();
+        });
+
+        const [activeRole, setActiveRole] = useState('customer');
+        const [toast, setToast] = useState(null);
+        const [selectedReceipt, setSelectedReceipt] = useState(null);
+
+        useEffect(() => {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch (e) {
+            console.error('Chyba při ukládání stavu:', e);
+          }
+        }, [state]);
+
+        const showToast = (title, message, type = 'success') => {
+          setToast({ title, message, type, id: Date.now() });
+        };
+
+        useEffect(() => {
+          if (!toast) return;
+          const timer = setTimeout(() => setToast(null), 5500);
+          return () => clearTimeout(timer);
+        }, [toast]);
+
+        const appendLog = (prevLogs, role, udalost, typ = 'info') => [
+          {
+            id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            cas: new Date().toISOString(),
+            role,
+            udalost,
+            typ
+          },
+          ...prevLogs
+        ];
+
+        const handleResetDemo = () => {
+          const fresh = getInitialState();
+          setState(fresh);
+          setSelectedReceipt(null);
+          showToast(
+            'Demo data obnovena',
+            'Systém byl vrácen do výchozího stavu pro testování Happy Path i výjimek.',
+            'info'
+          );
+        };
+
+        const roleBadges = useMemo(() => {
+          const staffReadyCount = state.orders.filter((o) => o.stav === 'KExpedici').length;
+          const roasterTasksCount =
+            state.roastRequests.filter((r) => r.stav === 'Ceka').length +
+            state.batches.filter((b) => b.stav === 'PraziSe' || b.stav === 'KeKontrole').length +
+            state.greenBeanAlerts.filter((a) => !a.vyreseno).length;
+          const packerTasksCount = state.batches.filter((b) => b.stav === 'Schvalena').length;
+          return {
+            staff: staffReadyCount,
+            roaster: roasterTasksCount,
+            packer: packerTasksCount
+          };
+        }, [state]);
+
+        // AKCE: Vytvoření vícepoložkové objednávky
+        const handleCreateOrder = ({ items, jmeno_zakaznika, kontakt_zakaznika }) => {
+          if (!items || items.length === 0) return;
+          const startTime = performance.now();
+          const orderNum = `OBJ-2026-${1000 + state.orders.length + 1}`;
+          const orderId = `ord-${Date.now()}`;
+
+          setState((prev) => {
+            const updatedPackageStock = [...prev.packageStock];
+            const newRoastRequests = [];
+            const orderItems = [];
+            let totalPrice = 0;
+            let reservedItemsCount = 0;
+            let roastNeededItemsCount = 0;
+
+            items.forEach((cartItem, idx) => {
+              const coffee = prev.coffeeTypes.find((c) => c.id === cartItem.id_druhu);
+              if (!coffee) return;
+
+              const unitPrice = calculateUnitPrice(coffee.cena_250g, cartItem.gramaz_g);
+              const lineTotal = unitPrice * cartItem.pocet_ks;
+              totalPrice += lineTotal;
+
+              const itemId = `item-${Date.now()}-${idx}`;
+              const pkgIndex = updatedPackageStock.findIndex(
+                (p) => p.id_druhu === cartItem.id_druhu && p.gramaz_g === cartItem.gramaz_g
+              );
+              const pkg = updatedPackageStock[pkgIndex];
+              const isInStock = pkg && pkg.dostupne_ks >= cartItem.pocet_ks;
+
+              if (isInStock) {
+                updatedPackageStock[pkgIndex] = {
+                  ...pkg,
+                  dostupne_ks: pkg.dostupne_ks - cartItem.pocet_ks,
+                  rezervovane_ks: pkg.rezervovane_ks + cartItem.pocet_ks
+                };
+                reservedItemsCount++;
+                orderItems.push({
+                  id_polozky: itemId,
+                  id_druhu: cartItem.id_druhu,
+                  gramaz_g: cartItem.gramaz_g,
+                  pocet_ks: cartItem.pocet_ks,
+                  jednotkova_cena: unitPrice,
+                  stav_polozky: 'Rezervovano'
+                });
+              } else {
+                roastNeededItemsCount++;
+                const neededGreenKg = calculateRequiredGreenBeansKg(
+                  cartItem.gramaz_g,
+                  cartItem.pocet_ks
+                );
+                newRoastRequests.push({
+                  id_pozadavku: `req-${Date.now()}-${idx}`,
+                  zdroj: 'Objednavka',
+                  id_objednavky: orderId,
+                  id_polozky: itemId,
+                  cislo_objednavky: orderNum,
+                  id_druhu: cartItem.id_druhu,
+                  gramaz_g: cartItem.gramaz_g,
+                  cilovy_pocet_balicku: cartItem.pocet_ks,
+                  potrebna_zrna_kg: neededGreenKg,
+                  datum_vytvoreni: new Date().toISOString(),
+                  stav: 'Ceka'
+                });
+                orderItems.push({
+                  id_polozky: itemId,
+                  id_druhu: cartItem.id_druhu,
+                  gramaz_g: cartItem.gramaz_g,
+                  pocet_ks: cartItem.pocet_ks,
+                  jednotkova_cena: unitPrice,
+                  stav_polozky: 'CekaNaPrazeni'
+                });
+              }
+            });
+
+            const allReady = roastNeededItemsCount === 0;
+            const orderStatus = allReady ? 'KExpedici' : 'CekaNaPrazeni';
+            const elapsedMs = Math.max(1, Math.round(performance.now() - startTime));
+
+            const itemsSummaryText = orderItems
+              .map((it) => {
+                const c = prev.coffeeTypes.find((x) => x.id === it.id_druhu);
+                return `${it.pocet_ks}× ${c?.nazev_kavy} ${it.gramaz_g}g`;
+              })
+              .join(', ');
+
+            const newOrder = {
+              id_objednavky: orderId,
+              cislo_objednavky: orderNum,
+              jmeno_zakaznika,
+              kontakt_zakaznika,
+              datum_vytvoreni: new Date().toISOString(),
+              datum_dokonceni: null,
+              polozky: orderItems,
+              celkova_cena: totalPrice,
+              stav: orderStatus,
+              stav_platby: 'Nezaplaceno'
+            };
+
+            let logMessage = '';
+            let logType = 'success';
+
+            if (allReady) {
+              logMessage = `FP-1/FP-2/ST-03: Vícepoložková objednávka ${orderNum} (${itemsSummaryText}) přijata. Všech ${orderItems.length} položek ověřeno za ${elapsedMs} ms -> SKLADEM, rezervováno k expedici.`;
+              showToast(
+                `Objednávka ${orderNum} přijata (Vše skladem)`,
+                `Všech ${orderItems.length} položek bylo ihned rezervováno a předáno k expedici.`,
+                'success'
+              );
+            } else {
+              logMessage = `FP-2/ST-03 (Kombinovaná/Výjimka): Objednávka ${orderNum} (${itemsSummaryText}) ověřena za ${elapsedMs} ms -> ${reservedItemsCount} položek rezervováno, ${roastNeededItemsCount} položek zadáno do pražení.`;
+              logType = 'warning';
+              showToast(
+                `Objednávka ${orderNum} zařazena ke kompletaci`,
+                `Skladové položky (${reservedItemsCount}) byly rezervovány, chybějící (${roastNeededItemsCount}) byly zadány pražiči.`,
+                'warning'
+              );
+            }
+
+            return {
+              ...prev,
+              orders: [newOrder, ...prev.orders],
+              packageStock: updatedPackageStock,
+              roastRequests: [...newRoastRequests, ...prev.roastRequests],
+              auditLogs: appendLog(prev.auditLogs, 'Zákazník / ST-03', logMessage, logType)
+            };
+          });
+        };
+
+        // AKCE: Potvrzení platby a výdej objednávky
+        const handleConfirmPaymentAndDispatch = (orderId, paymentMethod) => {
+          setState((prev) => {
+            const orderIdx = prev.orders.findIndex((o) => o.id_objednavky === orderId);
+            if (orderIdx === -1) return prev;
+            const order = prev.orders[orderIdx];
+            if (order.stav !== 'KExpedici') return prev;
+
+            const updatedPackageStock = prev.packageStock.map((p) => {
+              const matchingItems = order.polozky.filter(
+                (it) => it.id_druhu === p.id_druhu && it.gramaz_g === p.gramaz_g
+              );
+              if (matchingItems.length === 0) return p;
+              const totalQtyToDeduct = matchingItems.reduce((sum, it) => sum + it.pocet_ks, 0);
+              return {
+                ...p,
+                rezervovane_ks: Math.max(0, p.rezervovane_ks - totalQtyToDeduct)
+              };
+            });
+
+            const nowIso = new Date().toISOString();
+            const updatedOrders = [...prev.orders];
+            updatedOrders[orderIdx] = {
+              ...order,
+              stav: 'Dokoncena',
+              stav_platby: 'Zaplaceno',
+              datum_dokonceni: nowIso
+            };
+
+            const receiptNum = `DOK-2026-${1000 + prev.receipts.length + 1}`;
+            const polozkyPopis = order.polozky.map((it) => {
+              const coffee = prev.coffeeTypes.find((c) => c.id === it.id_druhu);
+              return `${coffee?.nazev_kavy || 'Káva'} (${it.gramaz_g} g) × ${it.pocet_ks} ks — ${
+                it.jednotkova_cena * it.pocet_ks
+              } Kč`;
+            });
+
+            const newReceipt = {
+              id_dokladu: `rec-${Date.now()}`,
+              cislo_dokladu: receiptNum,
+              id_objednavky: order.id_objednavky,
+              cislo_objednavky: order.cislo_objednavky,
+              jmeno_zakaznika: order.jmeno_zakaznika,
+              polozky_popis: polozkyPopis,
+              castka: order.celkova_cena,
+              zpusob_platby: paymentMethod,
+              datum_vystaveni: nowIso
+            };
+
+            setSelectedReceipt(newReceipt);
+            showToast(
+              `Objednávka ${order.cislo_objednavky} vydána`,
+              `Platba (${paymentMethod}) zaznamenána. Vystaven doklad ${receiptNum} pro ${order.polozky.length} položek.`,
+              'success'
+            );
+
+            return {
+              ...prev,
+              orders: updatedOrders,
+              packageStock: updatedPackageStock,
+              receipts: [newReceipt, ...prev.receipts],
+              auditLogs: appendLog(
+                prev.auditLogs,
+                'Obsluha / ST-04',
+                `FP-11/AK-5: Potvrzena platba (${paymentMethod}, ${order.celkova_cena} Kč) u ${order.cislo_objednavky}. Vystaven doklad ${receiptNum}, všechny položky fyzicky vydány.`,
+                'success'
+              )
+            };
+          });
+        };
+
+        // AKCE: Zahájení pražení
+        const handleStartRoasting = (requestId) => {
+          setState((prev) => {
+            const req = prev.roastRequests.find((r) => r.id_pozadavku === requestId);
+            if (!req || req.stav !== 'Ceka') return prev;
+
+            const coffee = prev.coffeeTypes.find((c) => c.id === req.id_druhu);
+            const greenStockIdx = prev.greenBeanStock.findIndex((g) => g.id_druhu === req.id_druhu);
+            const greenStock = prev.greenBeanStock[greenStockIdx];
+
+            if (!greenStock || greenStock.aktualni_mnozstvi_kg < req.potrebna_zrna_kg) {
+              showToast(
+                'Nedostatek nepražených zrn!',
+                `Pro pražení ${coffee?.nazev_kavy} je potřeba ${req.potrebna_zrna_kg} kg, skladem je pouze ${greenStock?.aktualni_mnozstvi_kg || 0} kg. Objednejte suroviny u dodavatele.`,
+                'error'
+              );
+              return prev;
+            }
+
+            const updatedGreenStock = [...prev.greenBeanStock];
+            const newGreenAmount = Number(
+              (greenStock.aktualni_mnozstvi_kg - req.potrebna_zrna_kg).toFixed(2)
+            );
+            updatedGreenStock[greenStockIdx] = {
+              ...greenStock,
+              aktualni_mnozstvi_kg: newGreenAmount,
+              datum_posledni_aktualizace: new Date().toISOString()
+            };
+
+            let updatedAlerts = [...prev.greenBeanAlerts];
+            if (
+              coffee &&
+              newGreenAmount < coffee.min_limit_neprazenych_kg &&
+              !updatedAlerts.some((a) => a.id_druhu === req.id_druhu && !a.vyreseno) &&
+              !prev.supplierOrders.some((so) => so.id_druhu === req.id_druhu && so.stav === 'Objednano')
+            ) {
+              updatedAlerts.unshift({
+                id_alertu: `alr-${Date.now()}`,
+                id_druhu: req.id_druhu,
+                datum_vytvoreni: new Date().toISOString(),
+                aktualni_kg: newGreenAmount,
+                limit_kg: coffee.min_limit_neprazenych_kg,
+                vyreseno: false
+              });
+            }
+
+            const batchCode = `SRZ-2026-${String(900 + prev.batches.length + 1).padStart(4, '0')}`;
+            const newBatch = {
+              id_sarze: `batch-${Date.now()}`,
+              kod_sarze: batchCode,
+              id_pozadavku: req.id_pozadavku,
+              zdroj: req.zdroj,
+              id_objednavky: req.id_objednavky,
+              id_polozky: req.id_polozky || null,
+              cislo_objednavky: req.cislo_objednavky,
+              id_druhu: req.id_druhu,
+              gramaz_g: req.gramaz_g,
+              cilovy_pocet_balicku: req.cilovy_pocet_balicku,
+              vstupni_hmotnost_kg: req.potrebna_zrna_kg,
+              vystupni_hmotnost_kg: null,
+              datum_prazeni: new Date().toISOString(),
+              stav: 'PraziSe',
+              duvod_vyrazeni: null,
+              kontroly: []
+            };
+
+            const updatedRequests = prev.roastRequests.map((r) =>
+              r.id_pozadavku === requestId ? { ...r, stav: 'VProcesu' } : r
+            );
+
+            showToast(
+              `Zahájeno pražení ${batchCode}`,
+              `Ze skladu nepražených zrn automaticky odepsáno ${req.potrebna_zrna_kg} kg (${coffee?.nazev_kavy}).`,
+              'info'
+            );
+
+            return {
+              ...prev,
+              greenBeanStock: updatedGreenStock,
+              greenBeanAlerts: updatedAlerts,
+              roastRequests: updatedRequests,
+              batches: [newBatch, ...prev.batches],
+              auditLogs: appendLog(
+                prev.auditLogs,
+                'Pražič',
+                `FP-6/PU-02: Zahájena šarže ${batchCode} (${coffee?.nazev_kavy}). Odepsáno ${req.potrebna_zrna_kg} kg nepražených zrn.`,
+                'info'
+              )
+            };
+          });
+        };
+
+        // AKCE: Průběžná kontrola kvality
+        const handleAddInProcessCheck = (batchId, { cas_mereni, teplota_c, vlhkost_pct, poznamka }) => {
+          setState((prev) => {
+            const updatedBatches = prev.batches.map((b) => {
+              if (b.id_sarze !== batchId) return b;
+              const newCheck = {
+                id_kontroly: `qc-${Date.now()}`,
+                typ_kontroly: 'Prubezna',
+                cas_mereni: cas_mereni || '09:00 min',
+                teplota_c: Number(teplota_c),
+                vlhkost_pct: Number(vlhkost_pct),
+                vysledek: 'OK',
+                poznamka: poznamka || 'Průběžné měření v normě.'
+              };
+              return {
+                ...b,
+                kontroly: [...b.kontroly, newCheck]
+              };
+            });
+
+            const batch = prev.batches.find((b) => b.id_sarze === batchId);
+            showToast(
+              'Průběžná kontrola uložena',
+              `Zapsány hodnoty (${teplota_c} °C, ${vlhkost_pct} % vlhkost) k šarži ${batch?.kod_sarze}.`,
+              'success'
+            );
+
+            return {
+              ...prev,
+              batches: updatedBatches,
+              auditLogs: appendLog(
+                prev.auditLogs,
+                'Pražič',
+                `FP-7: Průběžná kontrola kvality u šarže ${batch?.kod_sarze} (${teplota_c} °C, vlhkost ${vlhkost_pct} %).`,
+                'info'
+              )
+            };
+          });
+        };
+
+        // AKCE: Finální vyhodnocení kvality
+        const handleFinalQualityEvaluation = (
+          batchId,
+          { isApproved, teplota_c, vlhkost_pct, poznamka, duvod_vyrazeni }
+        ) => {
+          setState((prev) => {
+            const batch = prev.batches.find((b) => b.id_sarze === batchId);
+            if (!batch) return prev;
+            const coffee = prev.coffeeTypes.find((c) => c.id === batch.id_druhu);
+
+            const finalCheck = {
+              id_kontroly: `qc-${Date.now()}`,
+              typ_kontroly: 'Finalni',
+              cas_mereni: 'Výstup z pražičky',
+              teplota_c: Number(teplota_c) || 210,
+              vlhkost_pct: Number(vlhkost_pct) || 10.2,
+              vysledek: isApproved ? 'OK' : 'NOK',
+              poznamka: isApproved
+                ? poznamka || 'Finální senzorická i fyzikální kontrola v pořádku.'
+                : duvod_vyrazeni || 'Nevyhovující stupeň pražení'
+            };
+
+            if (isApproved) {
+              const updatedBatches = prev.batches.map((b) =>
+                b.id_sarze === batchId
+                  ? {
+                      ...b,
+                      stav: 'Schvalena',
+                      vystupni_hmotnost_kg: Number((b.vstupni_hmotnost_kg * 0.85).toFixed(2)),
+                      kontroly: [...b.kontroly, finalCheck]
+                    }
+                  : b
+              );
+              const updatedRequests = prev.roastRequests.map((r) =>
+                r.id_pozadavku === batch.id_pozadavku ? { ...r, stav: 'Hotovo' } : r
+              );
+
+              showToast(
+                `Šarže ${batch.kod_sarze} SCHVÁLENA`,
+                `Digitální protokol kvality byl předán baliči do fronty k zabalení.`,
+                'success'
+              );
+
+              return {
+                ...prev,
+                batches: updatedBatches,
+                roastRequests: updatedRequests,
+                auditLogs: appendLog(
+                  prev.auditLogs,
+                  'Pražič',
+                  `FP-7/FP-9: Šarže ${batch.kod_sarze} (${coffee?.nazev_kavy}) SCHVÁLENA výstupní kontrolou a předána baliči.`,
+                  'success'
+                )
+              };
+            } else {
+              const reason = duvod_vyrazeni?.trim() || 'Přepražení / senzorická vada šarže';
+              const updatedBatches = prev.batches.map((b) =>
+                b.id_sarze === batchId
+                  ? {
+                      ...b,
+                      stav: 'Vyrazena',
+                      duvod_vyrazeni: reason,
+                      kontroly: [...b.kontroly, finalCheck]
+                    }
+                  : b
+              );
+
+              const updatedRequests = prev.roastRequests.map((r) =>
+                r.id_pozadavku === batch.id_pozadavku ? { ...r, stav: 'Hotovo' } : r
+              );
+
+              const repeatReq = {
+                id_pozadavku: `req-${Date.now()}`,
+                zdroj: batch.id_objednavky ? 'Objednavka' : 'OpakovaniSarze',
+                id_objednavky: batch.id_objednavky,
+                id_polozky: batch.id_polozky || null,
+                cislo_objednavky: batch.cislo_objednavky,
+                id_druhu: batch.id_druhu,
+                gramaz_g: batch.gramaz_g,
+                cilovy_pocet_balicku: batch.cilovy_pocet_balicku,
+                potrebna_zrna_kg: batch.vstupni_hmotnost_kg,
+                datum_vytvoreni: new Date().toISOString(),
+                stav: 'Ceka',
+                poznamka_opakovani: `Náhrada za vyřazenou šarži ${batch.kod_sarze}`
+              };
+
+              const greenStock = prev.greenBeanStock.find((g) => g.id_druhu === batch.id_druhu);
+              const hasEnoughGreen = (greenStock?.aktualni_mnozstvi_kg || 0) >= batch.vstupni_hmotnost_kg;
+
+              showToast(
+                `Šarže ${batch.kod_sarze} VYŘAZENA (Zmetek)`,
+                `Ztráta ${batch.vstupni_hmotnost_kg} kg zaevidována. Systém automaticky založil nový požadavek na pražení!`,
+                'error'
+              );
+
+              return {
+                ...prev,
+                batches: updatedBatches,
+                roastRequests: [repeatReq, ...updatedRequests],
+                auditLogs: appendLog(
+                  prev.auditLogs,
+                  'Pražič / AK-3',
+                  `FP-8/AK-3 (Výjimka): Šarže ${batch.kod_sarze} VYŘAZENA (${reason}). Ztráta ${batch.vstupni_hmotnost_kg} kg zaevidována. Automaticky vráceno do fronty pražení (dostatek zrn: ${hasEnoughGreen ? 'ANO' : 'NE - nutno doobjednat'}).`,
+                  'error'
+                )
+              };
+            }
+          });
+        };
+
+        // AKCE: Objednání surovin
+        const handleOrderGreenBeans = (id_druhu, mnozstvi_kg) => {
+          const kg = Number(mnozstvi_kg);
+          if (!kg || kg <= 0) return;
+
+          setState((prev) => {
+            const coffee = prev.coffeeTypes.find((c) => c.id === id_druhu);
+            const now = new Date();
+            const expected = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000);
+
+            const newSupplierOrder = {
+              id_dodavky: `dod-${Date.now()}`,
+              cislo_dodavky: `DOD-2026-${100 + prev.supplierOrders.length + 1}`,
+              id_druhu,
+              objednane_mnozstvi_kg: kg,
+              datum_objednani: now.toISOString(),
+              ocekavane_dodani: expected.toISOString(),
+              datum_prijeti: null,
+              stav: 'Objednano'
+            };
+
+            const updatedAlerts = prev.greenBeanAlerts.map((a) =>
+              a.id_druhu === id_druhu ? { ...a, vyreseno: true } : a
+            );
+
+            showToast(
+              'Objednávka surovin odeslána',
+              `Objednáno ${kg} kg nepražených zrn (${coffee?.nazev_kavy}). Očekávané dodání za 2 pracovní dny.`,
+              'info'
+            );
+
+            return {
+              ...prev,
+              supplierOrders: [newSupplierOrder, ...prev.supplierOrders],
+              greenBeanAlerts: updatedAlerts,
+              auditLogs: appendLog(
+                prev.auditLogs,
+                'Pražič',
+                `FP-5/PU-04: Objednáno ${kg} kg nepražených zrn (${coffee?.nazev_kavy}) u dodavatele (dodání +2 dny).`,
+                'info'
+              )
+            };
+          });
+        };
+
+        // AKCE: Příjem surovin na sklad
+        const handleReceiveSupplierOrder = (id_dodavky, skutecne_kg) => {
+          setState((prev) => {
+            const supOrder = prev.supplierOrders.find((s) => s.id_dodavky === id_dodavky);
+            if (!supOrder || supOrder.stav === 'Prijato') return prev;
+
+            const receivedKg = Number(skutecne_kg) || supOrder.objednane_mnozstvi_kg;
+            const coffee = prev.coffeeTypes.find((c) => c.id === supOrder.id_druhu);
+
+            const updatedSupplierOrders = prev.supplierOrders.map((s) =>
+              s.id_dodavky === id_dodavky
+                ? {
+                    ...s,
+                    stav: 'Prijato',
+                    objednane_mnozstvi_kg: receivedKg,
+                    datum_prijeti: new Date().toISOString()
+                  }
+                : s
+            );
+
+            const updatedGreenStock = prev.greenBeanStock.map((g) =>
+              g.id_druhu === supOrder.id_druhu
+                ? {
+                    ...g,
+                    aktualni_mnozstvi_kg: Number((g.aktualni_mnozstvi_kg + receivedKg).toFixed(2)),
+                    datum_posledni_aktualizace: new Date().toISOString()
+                  }
+                : g
+            );
+
+            showToast(
+              'Surovina naskladněna',
+              `Přijato ${receivedKg} kg nepražených zrn (${coffee?.nazev_kavy}) na sklad.`,
+              'success'
+            );
+
+            return {
+              ...prev,
+              supplierOrders: updatedSupplierOrders,
+              greenBeanStock: updatedGreenStock,
+              auditLogs: appendLog(
+                prev.auditLogs,
+                'Pražič',
+                `FP-5/PU-04: Naskladněna dodávka ${supOrder.cislo_dodavky} (+${receivedKg} kg ${coffee?.nazev_kavy}).`,
+                'success'
+              )
+            };
+          });
+        };
+
+        // AKCE: Zabalení šarže baličem
+        const handlePackBatch = (batchId, { navazena_hmotnost_kg, pocet_balicku }) => {
+          setState((prev) => {
+            const batch = prev.batches.find((b) => b.id_sarze === batchId);
+            if (!batch || batch.stav !== 'Schvalena') return prev;
+
+            const coffee = prev.coffeeTypes.find((c) => c.id === batch.id_druhu);
+            const packedCount = Number(pocet_balicku) || batch.cilovy_pocet_balicku;
+            const weighedKg = Number(navazena_hmotnost_kg) || batch.vystupni_hmotnost_kg;
+
+            const updatedBatches = prev.batches.map((b) =>
+              b.id_sarze === batchId
+                ? {
+                    ...b,
+                    stav: 'Zabalena',
+                    vystupni_hmotnost_kg: weighedKg,
+                    zabaleno_ks: packedCount,
+                    datum_zabaleni: new Date().toISOString()
+                  }
+                : b
+            );
+
+            let updatedOrders = [...prev.orders];
+            let updatedPackageStock = [...prev.packageStock];
+            let branchMessage = '';
+
+            if (batch.id_objednavky) {
+              const orderIdx = updatedOrders.findIndex((o) => o.id_objednavky === batch.id_objednavky);
+              if (orderIdx !== -1) {
+                const targetOrder = updatedOrders[orderIdx];
+                let matchedItemQty = batch.cilovy_pocet_balicku;
+                const updatedItems = targetOrder.polozky.map((it) => {
+                  const isTargetItem = batch.id_polozky
+                    ? it.id_polozky === batch.id_polozky
+                    : it.id_druhu === batch.id_druhu &&
+                      it.gramaz_g === batch.gramaz_g &&
+                      it.stav_polozky === 'CekaNaPrazeni';
+                  if (isTargetItem) {
+                    matchedItemQty = it.pocet_ks;
+                    return { ...it, stav_polozky: 'Rezervovano' };
+                  }
+                  return it;
+                });
+
+                const isOrderComplete = updatedItems.every(
+                  (it) => it.stav_polozky === 'Rezervovano'
+                );
+
+                updatedOrders[orderIdx] = {
+                  ...targetOrder,
+                  polozky: updatedItems,
+                  stav: isOrderComplete ? 'KExpedici' : 'CekaNaPrazeni'
+                };
+
+                const extraPackages = Math.max(0, packedCount - matchedItemQty);
+                updatedPackageStock = updatedPackageStock.map((p) => {
+                  if (p.id_druhu === batch.id_druhu && p.gramaz_g === batch.gramaz_g) {
+                    return {
+                      ...p,
+                      rezervovane_ks: p.rezervovane_ks + matchedItemQty,
+                      dostupne_ks: p.dostupne_ks + extraPackages
+                    };
+                  }
+                  return p;
+                });
+
+                if (isOrderComplete) {
+                  branchMessage = `FP-10/AK-4 (Kompletace objednávky): Šarže ${batch.kod_sarze} zabalena. Všechny položky objednávky ${targetOrder.cislo_objednavky} jsou nyní připraveny -> přesunuto do stavu K EXPEDICI.`;
+                  showToast(
+                    `Objednávka ${targetOrder.cislo_objednavky} kompletní!`,
+                    `Všechny položky jsou připraveny a objednávka byla předána obsluze k expedici.`,
+                    'success'
+                  );
+                } else {
+                  const remainingCount = updatedItems.filter(
+                    (it) => it.stav_polozky !== 'Rezervovano'
+                  ).length;
+                  branchMessage = `FP-10/AK-4 (Částečná kompletace): Položka pro ${targetOrder.cislo_objednavky} zabalena a rezervována. Objednávka ještě čeká na dopražení dalších ${remainingCount} položek.`;
+                  showToast(
+                    `Položka pro ${targetOrder.cislo_objednavky} zabalena`,
+                    `Rezervováno ke kompletaci. Objednávka ještě čeká na dokončení zbývajících položek (${remainingCount}).`,
+                    'info'
+                  );
+                }
+              }
+            } else {
+              updatedPackageStock = updatedPackageStock.map((p) => {
+                if (p.id_druhu === batch.id_druhu && p.gramaz_g === batch.gramaz_g) {
+                  return {
+                    ...p,
+                    dostupne_ks: p.dostupne_ks + packedCount
+                  };
+                }
+                return p;
+              });
+
+              branchMessage = `FP-10/AK-4 (Na sklad): Šarže ${batch.kod_sarze} (${coffee?.nazev_kavy}, ${packedCount}× ${batch.gramaz_g}g) zabalena a naskladněna do volné zásoby.`;
+
+              showToast(
+                `Naskladněno ${packedCount} balíčků`,
+                `Šarže ${batch.kod_sarze} byla zařazena do skladové evidence hotových balíčků.`,
+                'success'
+              );
+            }
+
+            return {
+              ...prev,
+              batches: updatedBatches,
+              orders: updatedOrders,
+              packageStock: updatedPackageStock,
+              auditLogs: appendLog(prev.auditLogs, 'Balič / FP-10', branchMessage, 'success')
+            };
+          });
+        };
+
+        // AKCE: Simulace ranní kontroly v 7:00
+        const handleRunMorningCronCheck = () => {
+          setState((prev) => {
+            let createdRoastCount = 0;
+            let createdAlertCount = 0;
+            let skippedDuplicates = 0;
+
+            const updatedRoastRequests = [...prev.roastRequests];
+            const updatedAlerts = [...prev.greenBeanAlerts];
+
+            prev.coffeeTypes.forEach((coffee) => {
+              if (!coffee.aktivni) return;
+              const pkg250 = prev.packageStock.find(
+                (p) => p.id_druhu === coffee.id && p.gramaz_g === 250
+              );
+              if (pkg250 && pkg250.dostupne_ks < coffee.min_limit_balicku_ks) {
+                const existingReq = updatedRoastRequests.some(
+                  (r) =>
+                    r.id_druhu === coffee.id &&
+                    r.zdroj === 'RanniKontrola' &&
+                    (r.stav === 'Ceka' || r.stav === 'VProcesu')
+                );
+
+                if (!existingReq) {
+                  const diffQty = coffee.min_limit_balicku_ks - pkg250.dostupne_ks;
+                  updatedRoastRequests.unshift({
+                    id_pozadavku: `req-cron-${Date.now()}-${coffee.id}`,
+                    zdroj: 'RanniKontrola',
+                    id_objednavky: null,
+                    cislo_objednavky: null,
+                    id_druhu: coffee.id,
+                    gramaz_g: 250,
+                    cilovy_pocet_balicku: diffQty,
+                    potrebna_zrna_kg: calculateRequiredGreenBeansKg(250, diffQty),
+                    datum_vytvoreni: new Date().toISOString(),
+                    stav: 'Ceka'
+                  });
+                  createdRoastCount++;
+                } else {
+                  skippedDuplicates++;
+                }
+              }
+
+              const green = prev.greenBeanStock.find((g) => g.id_druhu === coffee.id);
+              if (green && green.aktualni_mnozstvi_kg < coffee.min_limit_neprazenych_kg) {
+                const hasOpenAlert = updatedAlerts.some(
+                  (a) => a.id_druhu === coffee.id && !a.vyreseno
+                );
+                const hasOpenSupplierOrder = prev.supplierOrders.some(
+                  (so) => so.id_druhu === coffee.id && so.stav === 'Objednano'
+                );
+
+                if (!hasOpenAlert && !hasOpenSupplierOrder) {
+                  updatedAlerts.unshift({
+                    id_alertu: `alr-cron-${Date.now()}-${coffee.id}`,
+                    id_druhu: coffee.id,
+                    datum_vytvoreni: new Date().toISOString(),
+                    aktualni_kg: green.aktualni_mnozstvi_kg,
+                    limit_kg: coffee.min_limit_neprazenych_kg,
+                    vyreseno: false
+                  });
+                  createdAlertCount++;
+                } else {
+                  skippedDuplicates++;
+                }
+              }
+            });
+
+            const summary = `ST-01 & ST-02 (CRON 7:00): Vytvořeno ${createdRoastCount} požadavků na dopražení a ${createdAlertCount} alertů na nákup zrn (přeskočeno ${skippedDuplicates} existujících položek dle AK-2).`;
+
+            showToast(
+              'Ranní kontrola 7:00 dokončena',
+              `Nové požadavky na pražení: ${createdRoastCount}, nové alerty surovin: ${createdAlertCount}. Duplicity ošetřeny (${skippedDuplicates}).`,
+              createdRoastCount > 0 || createdAlertCount > 0 ? 'warning' : 'info'
+            );
+
+            return {
+              ...prev,
+              roastRequests: updatedRoastRequests,
+              greenBeanAlerts: updatedAlerts,
+              auditLogs: appendLog(prev.auditLogs, 'Plánovač 7:00 (CRON)', summary, 'warning')
+            };
+          });
+        };
+
+        // AKCE: Úprava limitů
+        const handleUpdateLimits = (id_druhu, min_limit_balicku_ks, min_limit_neprazenych_kg) => {
+          setState((prev) => {
+            const coffee = prev.coffeeTypes.find((c) => c.id === id_druhu);
+            const updatedTypes = prev.coffeeTypes.map((c) =>
+              c.id === id_druhu
+                ? {
+                    ...c,
+                    min_limit_balicku_ks: Math.max(1, Number(min_limit_balicku_ks)),
+                    min_limit_neprazenych_kg: Math.max(1, Number(min_limit_neprazenych_kg))
+                  }
+                : c
+            );
+
+            showToast(
+              'Limity uloženy',
+              `Minimální limity pro ${coffee?.nazev_kavy} byly aktualizovány.`,
+              'success'
+            );
+
+            return {
+              ...prev,
+              coffeeTypes: updatedTypes,
+              auditLogs: appendLog(
+                prev.auditLogs,
+                'Správce',
+                `FP-12: Upraveny minimální limity pro ${coffee?.nazev_kavy} (balíčky: ${min_limit_balicku_ks} ks, zrna: ${min_limit_neprazenych_kg} kg).`,
+                'info'
+              )
+            };
+          });
+        };
+
+        const roles = [
+          { id: 'customer', label: 'Zákazník', sub: 'E-shop', icon: 'shopping-bag', badge: 0 },
+          { id: 'staff', label: 'Obsluha', sub: 'Expedice & Pokladna', icon: 'receipt', badge: roleBadges.staff },
+          { id: 'roaster', label: 'Pražič', sub: 'Tablet provoz', icon: 'flame', badge: roleBadges.roaster },
+          { id: 'packer', label: 'Balič', sub: 'Tablet balírna', icon: 'package', badge: roleBadges.packer },
+          { id: 'admin', label: 'Správce', sub: 'CRON, Limity & KPI', icon: 'shield-check', badge: 0 }
+        ];
+
+        return (
+          <div className="min-h-screen bg-[#FAF7F2] text-[#2C1E16] flex flex-col">
+            {/* HORNÍ LIŠTA */}
+            <header className="sticky top-0 z-40 bg-[#231710] text-[#FAF7F2] shadow-lg border-b border-[#3D291D]">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center shadow-inner">
+                        <Icon name="coffee" className="w-6 h-6 text-white" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h1 className="font-bold text-lg tracking-tight text-white">
+                            Pražírna Zrnko <span className="text-amber-400">IS</span>
+                          </h1>
+                          <span className="text-[11px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
+                            TO-BE Prototyp
+                          </span>
+                        </div>
+                        <p className="text-xs text-stone-400">
+                          Řízení výroby, kvality a expedice výběrové kávy
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handleResetDemo}
+                      title="Obnovit výchozí testovací data"
+                      className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#38251A] hover:bg-[#4A3224] text-amber-200 text-xs font-medium border border-[#543929] transition"
+                    >
+                      <Icon name="refresh-cw" className="w-3.5 h-3.5" />
+                      Reset
+                    </button>
+                  </div>
+
+                  <nav className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 no-scrollbar">
+                    {roles.map((r) => {
+                      const isActive = activeRole === r.id;
+                      return (
+                        <button
+                          key={r.id}
+                          onClick={() => setActiveRole(r.id)}
+                          className={`relative flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-left transition-all shrink-0 border ${
+                            isActive
+                              ? 'bg-amber-600 text-white border-amber-400 shadow-md shadow-amber-950/40'
+                              : 'bg-[#2E1F16] text-stone-300 border-[#422D20] hover:bg-[#3B281D] hover:text-white'
+                          }`}
+                        >
+                          <Icon name={r.icon} className={`w-4 h-4 ${isActive ? 'text-white' : 'text-amber-400'}`} />
+                          <div>
+                            <div className="text-xs sm:text-sm font-semibold leading-tight flex items-center gap-1.5">
+                              {r.label}
+                              {r.badge > 0 && (
+                                <span
+                                  className={`inline-flex items-center justify-center px-1.5 py-0.2 text-[10px] font-bold rounded-full ${
+                                    isActive
+                                      ? 'bg-white text-amber-800'
+                                      : 'bg-amber-500 text-[#231710]'
+                                  }`}
+                                >
+                                  {r.badge}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className={`text-[10px] hidden sm:block ${
+                                isActive ? 'text-amber-100' : 'text-stone-400'
+                              }`}
+                            >
+                              {r.sub}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      onClick={handleResetDemo}
+                      title="Obnovit výchozí testovací data"
+                      className="hidden lg:flex items-center gap-1.5 ml-2 px-3 py-2 rounded-xl bg-[#38251A] hover:bg-[#4A3224] text-amber-200 text-xs font-medium border border-[#543929] transition shrink-0"
+                    >
+                      <Icon name="refresh-cw" className="w-3.5 h-3.5" />
+                      Reset demo dat
+                    </button>
+                  </nav>
+                </div>
+              </div>
+            </header>
+
+            {/* TOAST NOTIFIKACE */}
+            {toast && (
+              <div className="fixed bottom-5 right-5 z-50 max-w-md w-[calc(100%-2.5rem)]">
+                <div
+                  className={`rounded-2xl p-4 shadow-2xl border flex items-start gap-3 ${
+                    toast.type === 'error'
+                      ? 'bg-red-950 text-red-50 border-red-700'
+                      : toast.type === 'warning'
+                      ? 'bg-amber-950 text-amber-50 border-amber-600'
+                      : 'bg-[#231710] text-stone-50 border-amber-500/60'
+                  }`}
+                >
+                  <div className="mt-0.5 shrink-0">
+                    {toast.type === 'error' ? (
+                      <Icon name="x-circle" className="w-5 h-5 text-red-400" />
+                    ) : toast.type === 'warning' ? (
+                      <Icon name="alert-triangle" className="w-5 h-5 text-amber-400" />
+                    ) : (
+                      <Icon name="check-circle-2" className="w-5 h-5 text-emerald-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 text-sm">
+                    <div className="font-bold">{toast.title}</div>
+                    <div className="text-xs opacity-90 mt-0.5 leading-relaxed">{toast.message}</div>
+                  </div>
+                  <button
+                    onClick={() => setToast(null)}
+                    className="text-xs opacity-70 hover:opacity-100 px-1.5 py-0.5"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* HLAVNÍ OBSAH */}
+            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+              {activeRole === 'customer' && (
+                <CustomerView state={state} onCreateOrder={handleCreateOrder} />
+              )}
+              {activeRole === 'staff' && (
+                <StaffView
+                  state={state}
+                  onConfirmPayment={handleConfirmPaymentAndDispatch}
+                  onOpenReceipt={(rec) => setSelectedReceipt(rec)}
+                />
+              )}
+              {activeRole === 'roaster' && (
+                <RoasterView
+                  state={state}
+                  onStartRoasting={handleStartRoasting}
+                  onAddInProcessCheck={handleAddInProcessCheck}
+                  onFinalEvaluation={handleFinalQualityEvaluation}
+                  onOrderGreenBeans={handleOrderGreenBeans}
+                  onReceiveSupplierOrder={handleReceiveSupplierOrder}
+                />
+              )}
+              {activeRole === 'packer' && (
+                <PackerView state={state} onPackBatch={handlePackBatch} />
+              )}
+              {activeRole === 'admin' && (
+                <AdminView
+                  state={state}
+                  onRunMorningCron={handleRunMorningCronCheck}
+                  onUpdateLimits={handleUpdateLimits}
+                  onResetDemo={handleResetDemo}
+                />
+              )}
+            </main>
+
+            {selectedReceipt && (
+              <ReceiptModal receipt={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
+            )}
+
+            <footer className="bg-[#EFE9DF] border-t border-[#E0D5C5] py-4 px-4 sm:px-6 text-xs text-[#6E5646]">
+              <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+                <div>
+                  Informační systém pražírny kávy • Implementace TO-BE procesu (FP-1 až FP-13, PU-01 až PU-04)
+                </div>
+                <div className="flex items-center gap-3">
+                  <span>Data uložena lokálně v prohlížeči</span>
+                  <button
+                    onClick={handleResetDemo}
+                    className="underline font-semibold text-amber-800 hover:text-amber-950"
+                  >
+                    Obnovit výchozí stav
+                  </button>
+                </div>
+              </div>
+            </footer>
+          </div>
+        );
+      }
+
+      // ========================================================================
+      // 1. POHLED ZÁKAZNÍKA
+      // ========================================================================
+      function CustomerView({ state, onCreateOrder }) {
+        const [selectedCoffeeId, setSelectedCoffeeId] = useState(state.coffeeTypes[0]?.id || 'coffee-1');
+        const [gramaz, setGramaz] = useState(250);
+        const [pocetKs, setPocetKs] = useState(1);
+
+        const [cart, setCart] = useState([
+          { id_druhu: 'coffee-1', gramaz_g: 250, pocet_ks: 1 },
+          { id_druhu: 'coffee-3', gramaz_g: 500, pocet_ks: 1 }
+        ]);
+
+        const [jmeno, setJmeno] = useState('Lucie Dvořáková');
+        const [kontakt, setKontakt] = useState('lucie.dvorakova@email.cz');
+
+        const selectedCoffee = state.coffeeTypes.find((c) => c.id === selectedCoffeeId);
+        const currentPkg = state.packageStock.find(
+          (p) => p.id_druhu === selectedCoffeeId && p.gramaz_g === gramaz
+        );
+        const availableCount = currentPkg ? currentPkg.dostupne_ks : 0;
+
+        const handleAddToCart = () => {
+          setCart((prev) => {
+            const existingIdx = prev.findIndex(
+              (item) => item.id_druhu === selectedCoffeeId && item.gramaz_g === gramaz
+            );
+            if (existingIdx !== -1) {
+              const updated = [...prev];
+              updated[existingIdx] = {
+                ...updated[existingIdx],
+                pocet_ks: updated[existingIdx].pocet_ks + Number(pocetKs)
+              };
+              return updated;
+            }
+            return [
+              ...prev,
+              {
+                id_druhu: selectedCoffeeId,
+                gramaz_g: gramaz,
+                pocet_ks: Number(pocetKs)
+              }
+            ];
+          });
+        };
+
+        const handleUpdateCartQty = (idx, delta) => {
+          setCart((prev) =>
+            prev
+              .map((item, i) =>
+                i === idx ? { ...item, pocet_ks: item.pocet_ks + delta } : item
+              )
+              .filter((item) => item.pocet_ks > 0)
+          );
+        };
+
+        const handleRemoveCartItem = (idx) => {
+          setCart((prev) => prev.filter((_, i) => i !== idx));
+        };
+
+        const cartSummary = useMemo(() => {
+          let totalPrice = 0;
+          let totalWeightG = 0;
+          let totalPackages = 0;
+          let allInStock = true;
+
+          const enrichedItems = cart.map((item) => {
+            const coffee = state.coffeeTypes.find((c) => c.id === item.id_druhu);
+            const unitPrice = coffee ? calculateUnitPrice(coffee.cena_250g, item.gramaz_g) : 0;
+            const lineTotal = unitPrice * item.pocet_ks;
+            const pkg = state.packageStock.find(
+              (p) => p.id_druhu === item.id_druhu && p.gramaz_g === item.gramaz_g
+            );
+            const stockQty = pkg ? pkg.dostupne_ks : 0;
+            const inStock = stockQty >= item.pocet_ks;
+
+            if (!inStock) allInStock = false;
+            totalPrice += lineTotal;
+            totalWeightG += item.gramaz_g * item.pocet_ks;
+            totalPackages += item.pocet_ks;
+
+            return { ...item, coffee, unitPrice, lineTotal, stockQty, inStock };
+          });
+
+          return {
+            enrichedItems,
+            totalPrice,
+            totalWeightKg: (totalWeightG / 1000).toFixed(2),
+            totalPackages,
+            allInStock
+          };
+        }, [cart, state.coffeeTypes, state.packageStock]);
+
+        const handleSubmitOrder = (e) => {
+          e.preventDefault();
+          if (cart.length === 0 || !jmeno.trim() || !kontakt.trim()) return;
+          onCreateOrder({
+            items: cart,
+            jmeno_zakaznika: jmeno.trim(),
+            kontakt_zakaznika: kontakt.trim()
+          });
+          setCart([]);
+        };
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full mb-1.5">
+                  <Icon name="shopping-bag" className="w-3.5 h-3.5" /> Role: Zákazník — Vícepoložkový košík (FP-1, FP-2, ST-03, AK-1)
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold text-[#231710]">
+                  Čerstvě pražená výběrová káva
+                </h2>
+                <p className="text-sm text-[#6E5646] mt-0.5">
+                  Nakombinujte libovolný počet druhů kávy a gramáží do jedné objednávky. Systém do 1 s
+                  ověří sklad pro každou položku zvlášť.
+                </p>
+              </div>
+              <div className="bg-[#FAF5ED] border border-[#E8DBC8] rounded-xl p-3 text-xs text-[#5A4334] max-w-xs">
+                <div className="font-bold text-[#231710] mb-1">Tip pro testování kombinace:</div>
+                <div>
+                  • Přidejte do košíku <strong>Etiopie 250g</strong> (skladem) i{' '}
+                  <strong>Kolumbie 250g</strong> (0 ks) a sledujte částečnou rezervaci!
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 space-y-4">
+                <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                  <Icon name="coffee" className="w-5 h-5 text-amber-700" /> 1. Vyberte kávu a přidejte ji do košíku
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {state.coffeeTypes.map((coffee) => {
+                    const isSelected = coffee.id === selectedCoffeeId;
+                    const stock250 =
+                      state.packageStock.find((p) => p.id_druhu === coffee.id && p.gramaz_g === 250)
+                        ?.dostupne_ks || 0;
+
+                    return (
+                      <div
+                        key={coffee.id}
+                        onClick={() => setSelectedCoffeeId(coffee.id)}
+                        className={`cursor-pointer rounded-2xl p-4 border-2 transition-all flex flex-col justify-between ${
+                          isSelected
+                            ? 'bg-white border-amber-600 shadow-md ring-2 ring-amber-500/20'
+                            : 'bg-white/80 border-[#E6DCD0] hover:border-amber-400 hover:bg-white'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
+                                {coffee.zeme_puvodu}
+                              </span>
+                              <h4 className="font-bold text-base text-[#231710] mt-0.5">
+                                {coffee.nazev_kavy}
+                              </h4>
+                            </div>
+                            <span
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                                stock250 > 0
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {stock250 > 0 ? `250g skladem (${stock250} ks)` : '250g na objednávku'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#6E5646] mt-2 leading-relaxed">
+                            {coffee.popis_chuti}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 pt-3 border-t border-[#F0E8DD] flex items-center justify-between">
+                          <span className="text-sm font-bold text-[#231710]">
+                            od {coffee.cena_250g} Kč{' '}
+                            <span className="text-xs font-normal text-stone-500">/ 250g</span>
+                          </span>
+                          <span
+                            className={`text-xs font-semibold ${
+                              isSelected ? 'text-amber-700' : 'text-stone-400'
+                            }`}
+                          >
+                            {isSelected ? '✓ Vybráno' : 'Vybrat'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E6DCD0] shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-sm text-[#231710]">
+                      Konfigurace balení: <span className="text-amber-800">{selectedCoffee?.nazev_kavy}</span>
+                    </div>
+                    <span className="text-xs text-[#6E5646]">
+                      {availableCount >= pocetKs ? (
+                        <span className="text-emerald-700 font-semibold">
+                          ✓ Dostatečná zásoba ({availableCount} ks skladem)
+                        </span>
+                      ) : (
+                        <span className="text-amber-700 font-semibold">
+                          ⚡ Nedostatek skladem ({availableCount} ks) → bude čerstvě upraženo
+                        </span>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div className="sm:col-span-6">
+                      <label className="block text-xs font-semibold text-[#5A4334] mb-1">
+                        Hmotnost balíčku
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[250, 500, 1000].map((g) => {
+                          const pkg = state.packageStock.find(
+                            (p) => p.id_druhu === selectedCoffeeId && p.gramaz_g === g
+                          );
+                          const qty = pkg ? pkg.dostupne_ks : 0;
+                          return (
+                            <button
+                              type="button"
+                              key={g}
+                              onClick={() => setGramaz(g)}
+                              className={`p-2 rounded-xl border text-center transition ${
+                                gramaz === g
+                                  ? 'bg-amber-600 text-white border-amber-700 font-bold shadow-sm'
+                                  : 'bg-[#FAF7F2] text-[#2C1E16] border-[#E0D5C5] hover:bg-amber-50'
+                              }`}
+                            >
+                              <div className="text-xs">{g} g</div>
+                              <div
+                                className={`text-[10px] ${
+                                  gramaz === g ? 'text-amber-100' : 'text-stone-500'
+                                }`}
+                              >
+                                Sklad: {qty}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-semibold text-[#5A4334] mb-1">
+                        Počet (ks)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPocetKs((prev) => Math.max(1, prev - 1))}
+                          className="w-9 h-10 rounded-xl bg-[#FAF7F2] border border-[#E0D5C5] font-bold hover:bg-amber-50"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min="1"
+                          max="20"
+                          value={pocetKs}
+                          onChange={(e) => setPocetKs(Math.max(1, Number(e.target.value)))}
+                          className="w-full text-center h-10 rounded-xl border border-[#E0D5C5] font-bold text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPocetKs((prev) => Math.min(20, prev + 1))}
+                          className="w-9 h-10 rounded-xl bg-[#FAF7F2] border border-[#E0D5C5] font-bold hover:bg-amber-50"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <button
+                        type="button"
+                        onClick={handleAddToCart}
+                        className="w-full h-10 px-3 rounded-xl bg-[#231710] hover:bg-amber-800 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5"
+                      >
+                        <Icon name="plus" className="w-4 h-4" /> Do košíku
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5">
+                <form
+                  onSubmit={handleSubmitOrder}
+                  className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-4 sticky top-24"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                      <Icon name="shopping-cart" className="w-5 h-5 text-amber-700" /> 2. Nákupní košík (
+                      {cartSummary.totalPackages} ks)
+                    </h3>
+                    <span className="text-xs text-[#6E5646]">
+                      Celkem {cartSummary.totalWeightKg} kg kávy
+                    </span>
+                  </div>
+
+                  {cartSummary.enrichedItems.length === 0 ? (
+                    <div className="p-6 rounded-xl bg-[#FAF7F2] border border-dashed border-[#D8CBB8] text-center text-xs text-[#6E5646]">
+                      Košík je prázdný. Přidejte alespoň jeden druh kávy z nabídky vlevo.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                      {cartSummary.enrichedItems.map((item, idx) => (
+                        <div
+                          key={`${item.id_druhu}-${item.gramaz_g}`}
+                          className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E6DCD0] flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-xs text-[#231710] truncate">
+                              {item.coffee?.nazev_kavy}
+                            </div>
+                            <div className="text-[11px] text-[#6E5646] flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span>
+                                {item.gramaz_g} g • {item.unitPrice} Kč/ks
+                              </span>
+                              {item.inStock ? (
+                                <span className="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-semibold text-[10px]">
+                                  Skladem ({item.stockQty})
+                                </span>
+                              ) : (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 font-semibold text-[10px]">
+                                  Do pražení (sklad {item.stockQty})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCartQty(idx, -1)}
+                              className="w-6 h-6 rounded-lg bg-white border border-[#D8CBB8] text-xs font-bold hover:bg-amber-50"
+                            >
+                              −
+                            </button>
+                            <span className="w-6 text-center text-xs font-bold">{item.pocet_ks}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCartQty(idx, 1)}
+                              className="w-6 h-6 rounded-lg bg-white border border-[#D8CBB8] text-xs font-bold hover:bg-amber-50"
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          <div className="text-right shrink-0 w-16">
+                            <div className="font-extrabold text-xs text-[#231710]">
+                              {item.lineTotal} Kč
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCartItem(idx)}
+                              className="text-[10px] text-red-600 hover:underline inline-flex items-center gap-0.5"
+                            >
+                              <Icon name="trash-2" className="w-3 h-3" /> Odebrat
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#5A4334] mb-1">
+                        Jméno a příjmení *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={jmeno}
+                        onChange={(e) => setJmeno(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E0D5C5] text-sm focus:outline-none focus:border-amber-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#5A4334] mb-1">
+                        E-mail / Telefon *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={kontakt}
+                        onChange={(e) => setKontakt(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E0D5C5] text-sm focus:outline-none focus:border-amber-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="bg-[#FAF7F2] rounded-xl p-3.5 border border-[#E6DCD0] flex items-center justify-between">
+                    <div>
+                      <div className="text-xs text-[#6E5646]">Celková cena objednávky</div>
+                      <div className="text-[11px] text-stone-500">
+                        {cart.length > 0
+                          ? cartSummary.allInStock
+                            ? '✓ Všechny položky skladem k okamžité rezervaci'
+                            : '⚡ Část položek bude čerstvě upražena'
+                          : 'Vyberte zboží do košíku'}
+                      </div>
+                    </div>
+                    <div className="text-xl font-extrabold text-[#231710]">
+                      {cartSummary.totalPrice} Kč
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={cart.length === 0}
+                    className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm shadow-md transition flex items-center justify-center gap-2 ${
+                      cart.length > 0
+                        ? 'bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white'
+                        : 'bg-stone-200 text-stone-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <Icon name="check-circle-2" className="w-5 h-5" /> Odeslat objednávku ({cart.length}{' '}
+                    {cart.length === 1 ? 'položka' : cart.length >= 2 && cart.length <= 4 ? 'položky' : 'položek'})
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm">
+              <h3 className="font-bold text-base text-[#231710] mb-3 flex items-center gap-2">
+                <Icon name="clock" className="w-5 h-5 text-amber-700" /> Stav vašich objednávek v reálném čase
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E6DCD0] text-xs uppercase text-[#6E5646]">
+                      <th className="py-2.5 px-3">Číslo obj.</th>
+                      <th className="py-2.5 px-3">Zákazník</th>
+                      <th className="py-2.5 px-3">Položky objednávky</th>
+                      <th className="py-2.5 px-3">Cena</th>
+                      <th className="py-2.5 px-3">Stav objednávky</th>
+                      <th className="py-2.5 px-3">Platba</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F2ECE4]">
+                    {state.orders.map((o) => (
+                      <tr key={o.id_objednavky} className="hover:bg-[#FAF7F2]">
+                        <td className="py-3 px-3 font-bold text-[#231710] align-top">
+                          {o.cislo_objednavky}
+                        </td>
+                        <td className="py-3 px-3 align-top">{o.jmeno_zakaznika}</td>
+                        <td className="py-3 px-3 space-y-1">
+                          {o.polozky.map((it) => {
+                            const coffee = state.coffeeTypes.find((c) => c.id === it.id_druhu);
+                            return (
+                              <div
+                                key={it.id_polozky}
+                                className="text-xs flex flex-wrap items-center gap-1.5"
+                              >
+                                <span>
+                                  • {coffee?.nazev_kavy} ({it.gramaz_g} g) ×{' '}
+                                  <strong>{it.pocet_ks} ks</strong>
+                                </span>
+                                <span
+                                  className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${
+                                    it.stav_polozky === 'Rezervovano'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {it.stav_polozky === 'Rezervovano'
+                                    ? 'Rezervováno'
+                                    : 'Čeká na pražení'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </td>
+                        <td className="py-3 px-3 font-semibold align-top">{o.celkova_cena} Kč</td>
+                        <td className="py-3 px-3 align-top">
+                          <OrderStatusBadge status={o.stav} />
+                        </td>
+                        <td className="py-3 px-3 align-top">
+                          <span
+                            className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                              o.stav_platby === 'Zaplaceno'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-stone-100 text-stone-600'
+                            }`}
+                          >
+                            {o.stav_platby}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // ========================================================================
+      // 2. POHLED OBSLUHY / PRODAVAČE
+      // ========================================================================
+      function StaffView({ state, onConfirmPayment, onOpenReceipt }) {
+        const [paymentMethods, setPaymentMethods] = useState({});
+
+        const readyOrders = state.orders.filter((o) => o.stav === 'KExpedici');
+        const waitingRoastOrders = state.orders.filter((o) => o.stav === 'CekaNaPrazeni');
+        const completedOrders = state.orders.filter((o) => o.stav === 'Dokoncena');
+
+        const getMethod = (id) => paymentMethods[id] || 'Kartou';
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full mb-1.5">
+                  <Icon name="receipt" className="w-3.5 h-3.5" /> Role: Obsluha / Prodavač (PU-01, FP-11, ST-04, AK-5)
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold text-[#231710]">
+                  Expedice objednávek a pokladna
+                </h2>
+                <p className="text-sm text-[#6E5646] mt-0.5">
+                  Objednávku nelze vydat bez zaevidování platby (AK-5). Potvrzením platby se automaticky
+                  vystaví doklad a odepíše rezervovaný balíček ze skladu.
+                </p>
+              </div>
+              <div className="flex gap-3 text-center">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2">
+                  <div className="text-xl font-extrabold text-emerald-800">{readyOrders.length}</div>
+                  <div className="text-[11px] font-semibold text-emerald-700">K expedici</div>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2">
+                  <div className="text-xl font-extrabold text-amber-800">{waitingRoastOrders.length}</div>
+                  <div className="text-[11px] font-semibold text-amber-700">Čeká na pražení</div>
+                </div>
+                <div className="bg-stone-100 border border-stone-200 rounded-xl px-4 py-2">
+                  <div className="text-xl font-extrabold text-stone-700">{completedOrders.length}</div>
+                  <div className="text-[11px] font-semibold text-stone-600">Dokončeno</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border-2 border-emerald-500/40 shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-lg text-[#231710] flex items-center gap-2">
+                  <Icon name="check-circle-2" className="w-5 h-5 text-emerald-600" /> Připraveno k expedici & úhradě (
+                  {readyOrders.length})
+                </h3>
+                <span className="text-xs text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-lg">
+                  Balíčky jsou fyzicky rezervovány
+                </span>
+              </div>
+
+              {readyOrders.length === 0 ? (
+                <div className="text-sm text-[#6E5646] bg-[#FAF7F2] rounded-xl p-6 text-center border border-dashed border-[#D8CBB8]">
+                  Momentálně žádné objednávky nečekají na expedici.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {readyOrders.map((order) => (
+                    <div
+                      key={order.id_objednavky}
+                      className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-4 flex flex-col justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-extrabold text-base text-[#231710]">
+                            {order.cislo_objednavky}
+                          </span>
+                          <OrderStatusBadge status={order.stav} />
+                        </div>
+                        <div className="text-xs text-[#6E5646] mt-1">
+                          Zákazník: <strong>{order.jmeno_zakaznika}</strong> ({order.kontakt_zakaznika})
+                        </div>
+                        <div className="mt-3 p-3 bg-white rounded-lg border border-emerald-100 space-y-2">
+                          <div className="space-y-1">
+                            {order.polozky.map((it) => {
+                              const coffee = state.coffeeTypes.find((c) => c.id === it.id_druhu);
+                              return (
+                                <div
+                                  key={it.id_polozky}
+                                  className="flex items-center justify-between text-xs border-b border-stone-100 last:border-0 pb-1 last:pb-0"
+                                >
+                                  <span>
+                                    <strong>{coffee?.nazev_kavy}</strong> ({it.gramaz_g} g) ×{' '}
+                                    <strong>{it.pocet_ks} ks</strong>
+                                  </span>
+                                  <span className="font-semibold text-stone-700">
+                                    {it.jednotkova_cena * it.pocet_ks} Kč
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="pt-1.5 border-t border-emerald-100 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-[#6E5646]">Celkem k úhradě:</span>
+                            <span className="text-lg font-extrabold text-emerald-800">
+                              {order.celkova_cena} Kč
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-emerald-200/60 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <select
+                          value={getMethod(order.id_objednavky)}
+                          onChange={(e) =>
+                            setPaymentMethods((prev) => ({
+                              ...prev,
+                              [order.id_objednavky]: e.target.value
+                            }))
+                          }
+                          className="px-3 py-2.5 rounded-xl border border-[#D8CBB8] bg-white text-xs font-semibold text-[#231710]"
+                        >
+                          <option value="Kartou">Platba: Kartou</option>
+                          <option value="Hotově">Platba: Hotově</option>
+                        </select>
+
+                        <button
+                          onClick={() =>
+                            onConfirmPayment(order.id_objednavky, getMethod(order.id_objednavky))
+                          }
+                          className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5"
+                        >
+                          <Icon name="receipt" className="w-4 h-4" /> Potvrdit platbu a vydat objednávku
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-3">
+              <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                <Icon name="flame" className="w-5 h-5 text-amber-600" /> Kompletace: Čeká na upražení a zabalení (
+                {waitingRoastOrders.length})
+              </h3>
+              {waitingRoastOrders.length === 0 ? (
+                <p className="text-xs text-[#6E5646]">Žádné objednávky momentálně nečekají ve výrobě.</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {waitingRoastOrders.map((order) => (
+                    <div
+                      key={order.id_objednavky}
+                      className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="font-bold text-sm text-[#231710]">
+                          {order.cislo_objednavky} — {order.jmeno_zakaznika}
+                        </div>
+                        <OrderStatusBadge status={order.stav} />
+                      </div>
+                      <div className="space-y-1">
+                        {order.polozky.map((it) => {
+                          const coffee = state.coffeeTypes.find((c) => c.id === it.id_druhu);
+                          return (
+                            <div
+                              key={it.id_polozky}
+                              className="text-xs flex items-center justify-between bg-white/80 px-2.5 py-1 rounded-lg"
+                            >
+                              <span>
+                                {coffee?.nazev_kavy} ({it.gramaz_g} g) × <strong>{it.pocet_ks} ks</strong>
+                              </span>
+                              <span
+                                className={`font-semibold text-[11px] ${
+                                  it.stav_polozky === 'Rezervovano'
+                                    ? 'text-emerald-700'
+                                    : 'text-amber-800'
+                                }`}
+                              >
+                                {it.stav_polozky === 'Rezervovano' ? '✓ Připraveno' : '⏳ Praží se'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-3">
+              <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                <Icon name="file-text" className="w-5 h-5 text-stone-600" /> Dokončené objednávky & vystavené doklady (
+                {completedOrders.length})
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E6DCD0] text-xs uppercase text-[#6E5646]">
+                      <th className="py-2 px-3">Objednávka</th>
+                      <th className="py-2 px-3">Zákazník</th>
+                      <th className="py-2 px-3">Položky</th>
+                      <th className="py-2 px-3">Částka</th>
+                      <th className="py-2 px-3">Dokončeno</th>
+                      <th className="py-2 px-3 text-right">Doklad</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F2ECE4]">
+                    {completedOrders.map((order) => {
+                      const receipt = state.receipts.find(
+                        (r) => r.id_objednavky === order.id_objednavky
+                      );
+                      return (
+                        <tr key={order.id_objednavky} className="hover:bg-[#FAF7F2]">
+                          <td className="py-2.5 px-3 font-bold align-top">{order.cislo_objednavky}</td>
+                          <td className="py-2.5 px-3 align-top">{order.jmeno_zakaznika}</td>
+                          <td className="py-2.5 px-3 text-xs space-y-0.5">
+                            {order.polozky.map((it) => {
+                              const coffee = state.coffeeTypes.find((c) => c.id === it.id_druhu);
+                              return (
+                                <div key={it.id_polozky}>
+                                  • {coffee?.nazev_kavy} ({it.gramaz_g}g) × {it.pocet_ks} ks
+                                </div>
+                              );
+                            })}
+                          </td>
+                          <td className="py-2.5 px-3 font-semibold align-top">{order.celkova_cena} Kč</td>
+                          <td className="py-2.5 px-3 text-xs text-stone-500 align-top">
+                            {formatDateTime(order.datum_dokonceni)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right align-top">
+                            {receipt && (
+                              <button
+                                onClick={() => onOpenReceipt(receipt)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-800 hover:text-amber-900 text-xs font-semibold transition"
+                              >
+                                <Icon name="receipt" className="w-3.5 h-3.5" /> {receipt.cislo_dokladu}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // ========================================================================
+      // 3. POHLED PRAŽIČE
+      // ========================================================================
+      function RoasterView({
+        state,
+        onStartRoasting,
+        onAddInProcessCheck,
+        onFinalEvaluation,
+        onOrderGreenBeans,
+        onReceiveSupplierOrder
+      }) {
+        const [checkForms, setCheckForms] = useState({});
+        const [rejectReasons, setRejectReasons] = useState({});
+        const [rejectModeBatchId, setRejectModeBatchId] = useState(null);
+        const [orderBeanCoffeeId, setOrderBeanCoffeeId] = useState('coffee-3');
+        const [orderBeanKg, setOrderBeanKg] = useState(25);
+
+        const waitingRequests = state.roastRequests.filter((r) => r.stav === 'Ceka');
+        const activeBatches = state.batches.filter((b) => b.stav === 'PraziSe');
+        const openAlerts = state.greenBeanAlerts.filter((a) => !a.vyreseno);
+
+        const getCheckForm = (batchId) =>
+          checkForms[batchId] || {
+            cas_mereni: '08:30 min',
+            teplota_c: 205,
+            vlhkost_pct: 10.5,
+            poznamka: 'První prasknutí (First Crack) rovnoměrné.'
+          };
+
+        const updateCheckForm = (batchId, patch) => {
+          setCheckForms((prev) => ({
+            ...prev,
+            [batchId]: { ...getCheckForm(batchId), ...patch }
+          }));
+        };
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-800 bg-orange-100 px-2.5 py-1 rounded-full mb-1.5">
+                  <Icon name="flame" className="w-3.5 h-3.5" /> Role: Pražič — Tablet rozhraní (PU-02, PU-04, FP-4 až FP-8, NFP-4, AK-3)
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold text-[#231710]">
+                  Řízení pražení, kvality a zásob nepražených zrn
+                </h2>
+                <p className="text-sm text-[#6E5646] mt-0.5">
+                  Velké ovládací prvky pro rychlou obsluhu u pražičky. Nekvalitní šarži systém automaticky
+                  vyřadí a založí nový požadavek na pražení (AK-3).
+                </p>
+              </div>
+            </div>
+
+            {openAlerts.length > 0 && (
+              <div className="bg-red-50 border-2 border-red-300 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex items-center gap-2 text-red-900 font-bold text-base">
+                  <Icon name="alert-triangle" className="w-6 h-6 text-red-600 shrink-0" />
+                  Upozornění ST-02: Podlimitní stav nepražených zrn na skladě!
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {openAlerts.map((alert) => {
+                    const coffee = state.coffeeTypes.find((c) => c.id === alert.id_druhu);
+                    const currentStock = state.greenBeanStock.find((g) => g.id_druhu === alert.id_druhu);
+                    return (
+                      <div
+                        key={alert.id_alertu}
+                        className="bg-white rounded-xl p-3.5 border border-red-200 flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="font-bold text-sm text-[#231710]">{coffee?.nazev_kavy}</div>
+                          <div className="text-xs text-red-700 font-semibold">
+                            Aktuálně: {currentStock?.aktualni_mnozstvi_kg} kg (Min. limit: {alert.limit_kg} kg)
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setOrderBeanCoffeeId(alert.id_druhu);
+                            onOrderGreenBeans(alert.id_druhu, 25);
+                          }}
+                          className="px-4 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-sm shrink-0"
+                        >
+                          Objednat 25 kg
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 space-y-4">
+                <h3 className="font-bold text-lg text-[#231710] flex items-center gap-2">
+                  <Icon name="layers" className="w-5 h-5 text-amber-700" /> Fronta k pražení ({waitingRequests.length})
+                </h3>
+
+                {waitingRequests.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-6 border border-[#E6DCD0] text-center text-sm text-[#6E5646]">
+                    Fronta pražení je prázdná.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {waitingRequests.map((req) => {
+                      const coffee = state.coffeeTypes.find((c) => c.id === req.id_druhu);
+                      const greenStock = state.greenBeanStock.find((g) => g.id_druhu === req.id_druhu);
+                      const hasEnoughBeans =
+                        (greenStock?.aktualni_mnozstvi_kg || 0) >= req.potrebna_zrna_kg;
+
+                      return (
+                        <div
+                          key={req.id_pozadavku}
+                          className={`rounded-2xl p-4 border-2 bg-white shadow-sm space-y-3 ${
+                            req.zdroj === 'Objednavka'
+                              ? 'border-amber-500'
+                              : req.zdroj === 'OpakovaniSarze'
+                              ? 'border-red-400'
+                              : 'border-[#E6DCD0]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              {req.zdroj === 'Objednavka' ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                                  🔥 PRIORITNÍ ZAKÁZKA ({req.cislo_objednavky})
+                                </span>
+                              ) : req.zdroj === 'OpakovaniSarze' ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-red-100 text-red-900">
+                                  ↻ OPAKOVÁNÍ PO VYŘAZENÍ (AK-3)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-900">
+                                  ⏰ RANNÍ KONTROLA 7:00 (Na sklad)
+                                </span>
+                              )}
+                              <h4 className="font-bold text-base text-[#231710] mt-1.5">
+                                {coffee?.nazev_kavy}
+                              </h4>
+                            </div>
+                          </div>
+
+                          {req.poznamka_opakovani && (
+                            <div className="text-xs text-red-700 bg-red-50 px-2.5 py-1 rounded-lg">
+                              {req.poznamka_opakovani}
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-2 text-xs bg-[#FAF7F2] p-3 rounded-xl border border-[#EDE3D5]">
+                            <div>
+                              <span className="text-[#6E5646] block">Cíl balení:</span>
+                              <strong className="text-sm text-[#231710]">
+                                {req.cilovy_pocet_balicku}× {req.gramaz_g} g
+                              </strong>
+                            </div>
+                            <div>
+                              <span className="text-[#6E5646] block">Potřeba zrn:</span>
+                              <strong
+                                className={`text-sm ${
+                                  hasEnoughBeans ? 'text-emerald-700' : 'text-red-600'
+                                }`}
+                              >
+                                {req.potrebna_zrna_kg} kg{' '}
+                                <span className="text-[11px] font-normal">
+                                  (sklad: {greenStock?.aktualni_mnozstvi_kg} kg)
+                                </span>
+                              </strong>
+                            </div>
+                          </div>
+
+                          <button
+                            onClick={() => onStartRoasting(req.id_pozadavku)}
+                            disabled={!hasEnoughBeans}
+                            className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm shadow-sm transition flex items-center justify-center gap-2 ${
+                              hasEnoughBeans
+                                ? 'bg-amber-600 hover:bg-amber-700 text-white active:scale-[0.99]'
+                                : 'bg-stone-200 text-stone-500 cursor-not-allowed'
+                            }`}
+                          >
+                            <Icon name="flame" className="w-5 h-5" />
+                            {hasEnoughBeans
+                              ? 'Zahájit pražení (odepsat zrna)'
+                              : 'Nedostatek nepražených zrn'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-7 space-y-4">
+                <h3 className="font-bold text-lg text-[#231710] flex items-center gap-2">
+                  <Icon name="thermometer" className="w-5 h-5 text-orange-600" /> Právě se praží & Kontrola kvality (
+                  {activeBatches.length})
+                </h3>
+
+                {activeBatches.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-8 border border-[#E6DCD0] text-center text-sm text-[#6E5646]">
+                    V pražičce momentálně není žádná aktivní šarže. Zahajte požadavek z fronty vlevo.
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    {activeBatches.map((batch) => {
+                      const coffee = state.coffeeTypes.find((c) => c.id === batch.id_druhu);
+                      const form = getCheckForm(batch.id_sarze);
+                      const isRejecting = rejectModeBatchId === batch.id_sarze;
+
+                      return (
+                        <div
+                          key={batch.id_sarze}
+                          className="bg-white rounded-2xl p-5 border-2 border-orange-400 shadow-md space-y-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F0E8DD]">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="px-2.5 py-0.5 rounded-lg bg-orange-100 text-orange-900 font-mono font-bold text-xs">
+                                  {batch.kod_sarze}
+                                </span>
+                                <span className="text-xs font-semibold text-[#6E5646]">
+                                  Vstup: {batch.vstupni_hmotnost_kg} kg zrn → Cíl: {batch.cilovy_pocet_balicku}× {batch.gramaz_g}g
+                                </span>
+                              </div>
+                              <h4 className="font-bold text-lg text-[#231710] mt-1">
+                                {coffee?.nazev_kavy}
+                              </h4>
+                            </div>
+                            {batch.cislo_objednavky && (
+                              <span className="px-3 py-1 rounded-full bg-amber-600 text-white text-xs font-bold">
+                                Pro objednávku {batch.cislo_objednavky}
+                              </span>
+                            )}
+                          </div>
+
+                          <div>
+                            <div className="text-xs font-bold uppercase text-[#6E5646] mb-2">
+                              Záznam kontrol kvality ({batch.kontroly.length})
+                            </div>
+                            {batch.kontroly.length === 0 ? (
+                              <div className="text-xs text-stone-500 italic bg-[#FAF7F2] p-2.5 rounded-xl">
+                                Zatím nezapsána žádná průběžná kontrola.
+                              </div>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {batch.kontroly.map((k) => (
+                                  <div
+                                    key={k.id_kontroly}
+                                    className="text-xs bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                                  >
+                                    <span className="font-bold text-emerald-900">
+                                      {k.typ_kontroly === 'Prubezna' ? 'Průběžná' : 'Finální'} ({k.cas_mereni})
+                                    </span>
+                                    <span className="font-mono text-[#231710]">
+                                      🌡 {k.teplota_c} °C | 💧 {k.vlhkost_pct} %
+                                    </span>
+                                    <span className="text-[#5A4334]">{k.poznamka}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="bg-[#FAF7F2] rounded-xl p-3.5 border border-[#E6DCD0] space-y-3">
+                            <div className="text-xs font-bold text-[#231710]">
+                              1. Zapsat průběžnou kontrolní hodnotu (FP-7)
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              <div>
+                                <label className="block text-[11px] text-[#6E5646] mb-0.5">Čas pražení</label>
+                                <input
+                                  type="text"
+                                  value={form.cas_mereni}
+                                  onChange={(e) =>
+                                    updateCheckForm(batch.id_sarze, { cas_mereni: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-2 rounded-lg border border-[#D8CBB8] bg-white text-xs font-semibold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-[#6E5646] mb-0.5">Teplota (°C)</label>
+                                <input
+                                  type="number"
+                                  value={form.teplota_c}
+                                  onChange={(e) =>
+                                    updateCheckForm(batch.id_sarze, { teplota_c: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-2 rounded-lg border border-[#D8CBB8] bg-white text-xs font-semibold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-[#6E5646] mb-0.5">Vlhkost (%)</label>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  value={form.vlhkost_pct}
+                                  onChange={(e) =>
+                                    updateCheckForm(batch.id_sarze, { vlhkost_pct: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-2 rounded-lg border border-[#D8CBB8] bg-white text-xs font-semibold"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                placeholder="Poznámka (např. First crack, barva zrn)..."
+                                value={form.poznamka}
+                                onChange={(e) =>
+                                  updateCheckForm(batch.id_sarze, { poznamka: e.target.value })
+                                }
+                                className="flex-1 px-3 py-2 rounded-lg border border-[#D8CBB8] bg-white text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onAddInProcessCheck(batch.id_sarze, form)}
+                                className="px-4 py-2.5 rounded-xl bg-[#231710] hover:bg-[#3A271B] text-white font-bold text-xs shrink-0"
+                              >
+                                + Uložit měření
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="pt-2 space-y-3">
+                            <div className="text-xs font-bold text-[#231710]">
+                              2. Finální vyhodnocení kvality šarže (AK-3)
+                            </div>
+
+                            {!isRejecting ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onFinalEvaluation(batch.id_sarze, {
+                                      isApproved: true,
+                                      teplota_c: form.teplota_c,
+                                      vlhkost_pct: form.vlhkost_pct,
+                                      poznamka: 'Finální kontrola OK — předáno do balírny.'
+                                    })
+                                  }
+                                  className="py-4 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition"
+                                >
+                                  <Icon name="check-circle-2" className="w-5 h-5" /> Vyhovuje (OK) → Baliči
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setRejectModeBatchId(batch.id_sarze)}
+                                  className="py-4 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition"
+                                >
+                                  <Icon name="x-circle" className="w-5 h-5" /> Nevyhovuje (NOK) → Vyřadit
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="bg-red-50 border border-red-300 rounded-xl p-3.5 space-y-2.5">
+                                <div className="text-xs font-bold text-red-900">
+                                  Zadejte důvod vyřazení šarže (systém automaticky založí nové pražení):
+                                </div>
+                                <input
+                                  type="text"
+                                  placeholder="Např. Přepražení zrn / nevyhovující vlhkost..."
+                                  value={rejectReasons[batch.id_sarze] || ''}
+                                  onChange={(e) =>
+                                    setRejectReasons((prev) => ({
+                                      ...prev,
+                                      [batch.id_sarze]: e.target.value
+                                    }))
+                                  }
+                                  className="w-full px-3 py-2.5 rounded-lg border border-red-300 bg-white text-xs"
+                                />
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onFinalEvaluation(batch.id_sarze, {
+                                        isApproved: false,
+                                        teplota_c: form.teplota_c,
+                                        vlhkost_pct: form.vlhkost_pct,
+                                        duvod_vyrazeni: rejectReasons[batch.id_sarze]
+                                      });
+                                      setRejectModeBatchId(null);
+                                    }}
+                                    className="flex-1 py-2.5 px-3 rounded-xl bg-red-700 hover:bg-red-800 text-white font-bold text-xs"
+                                  >
+                                    Potvrdit vyřazení a opakovat pražení
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRejectModeBatchId(null)}
+                                    className="px-3 py-2.5 rounded-xl bg-white border border-stone-300 text-xs font-semibold"
+                                  >
+                                    Zrušit
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                    <Icon name="truck" className="w-5 h-5 text-amber-700" /> Sklad nepražených zrn & Objednávky u
+                    dodavatele (PU-04 / FP-5)
+                  </h3>
+                  <p className="text-xs text-[#6E5646]">
+                    Objednávka surovin má standardní dodací lhůtu +2 pracovní dny. Zde můžete rovnou
+                    simulovat fyzický příjem dodávky.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-6 space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {state.coffeeTypes.map((coffee) => {
+                      const stock = state.greenBeanStock.find((g) => g.id_druhu === coffee.id);
+                      const isLow =
+                        (stock?.aktualni_mnozstvi_kg || 0) < coffee.min_limit_neprazenych_kg;
+                      return (
+                        <div
+                          key={coffee.id}
+                          className={`p-3 rounded-xl border ${
+                            isLow ? 'bg-red-50/70 border-red-300' : 'bg-[#FAF7F2] border-[#E6DCD0]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold text-[#231710] truncate">
+                            {coffee.nazev_kavy}
+                          </div>
+                          <div className="flex items-baseline justify-between mt-1">
+                            <span
+                              className={`text-base font-extrabold ${
+                                isLow ? 'text-red-700' : 'text-emerald-800'
+                              }`}
+                            >
+                              {stock?.aktualni_mnozstvi_kg} kg
+                            </span>
+                            <span className="text-[11px] text-[#6E5646]">
+                              limit {coffee.min_limit_neprazenych_kg} kg
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E6DCD0] flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+                    <div className="flex-1">
+                      <label className="block text-[11px] font-semibold text-[#5A4334] mb-1">
+                        Druh nepražených zrn
+                      </label>
+                      <select
+                        value={orderBeanCoffeeId}
+                        onChange={(e) => setOrderBeanCoffeeId(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-[#D8CBB8] bg-white text-xs font-semibold"
+                      >
+                        {state.coffeeTypes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nazev_kavy}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="w-full sm:w-28">
+                      <label className="block text-[11px] font-semibold text-[#5A4334] mb-1">
+                        Množství (kg)
+                      </label>
+                      <input
+                        type="number"
+                        min="5"
+                        max="500"
+                        value={orderBeanKg}
+                        onChange={(e) => setOrderBeanKg(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-[#D8CBB8] bg-white text-xs font-bold"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOrderGreenBeans(orderBeanCoffeeId, orderBeanKg)}
+                      className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0"
+                    >
+                      + Objednat u dodavatele
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-6 space-y-2.5">
+                  <div className="text-xs font-bold uppercase text-[#6E5646]">
+                    Dodávky surovin od dodavatele ({state.supplierOrders.length})
+                  </div>
+                  {state.supplierOrders.length === 0 ? (
+                    <div className="text-xs text-[#6E5646] bg-[#FAF7F2] p-5 rounded-xl border border-dashed border-[#D8CBB8] text-center">
+                      Zatím nebyly vytvořeny žádné objednávky surovin.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                      {state.supplierOrders.map((so) => {
+                        const coffee = state.coffeeTypes.find((c) => c.id === so.id_druhu);
+                        return (
+                          <div
+                            key={so.id_dodavky}
+                            className="p-3 rounded-xl border border-[#E6DCD0] bg-[#FAF7F2] flex items-center justify-between gap-3"
+                          >
+                            <div>
+                              <div className="font-bold text-xs text-[#231710]">
+                                {so.cislo_dodavky} — {coffee?.nazev_kavy} ({so.objednane_mnozstvi_kg} kg)
+                              </div>
+                              <div className="text-[11px] text-[#6E5646]">
+                                {so.stav === 'Objednano'
+                                  ? `Na cestě • Očekávané dodání: ${formatDateTime(so.ocekavane_dodani)}`
+                                  : `Přijato na sklad: ${formatDateTime(so.datum_prijeti)}`}
+                              </div>
+                            </div>
+                            {so.stav === 'Objednano' ? (
+                              <button
+                                onClick={() =>
+                                  onReceiveSupplierOrder(so.id_dodavky, so.objednane_mnozstvi_kg)
+                                }
+                                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0"
+                              >
+                                Potvrdit příjem na sklad
+                              </button>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                                Naskladněno
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // ========================================================================
+      // 4. POHLED BALIČE
+      // ========================================================================
+      function PackerView({ state, onPackBatch }) {
+        const [packForms, setPackForms] = useState({});
+        const [confirmedReceipts, setConfirmedReceipts] = useState({});
+
+        const approvedBatches = state.batches.filter((b) => b.stav === 'Schvalena');
+        const packedBatches = state.batches.filter((b) => b.stav === 'Zabalena');
+
+        const getPackForm = (batch) =>
+          packForms[batch.id_sarze] || {
+            navazena_hmotnost_kg:
+              batch.vystupni_hmotnost_kg || Number((batch.vstupni_hmotnost_kg * 0.85).toFixed(2)),
+            pocet_balicku: batch.cilovy_pocet_balicku
+          };
+
+        const updatePackForm = (batch, patch) => {
+          setPackForms((prev) => ({
+            ...prev,
+            [batch.id_sarze]: { ...getPackForm(batch), ...patch }
+          }));
+        };
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-800 bg-blue-100 px-2.5 py-1 rounded-full mb-1.5">
+                  <Icon name="package" className="w-3.5 h-3.5" /> Role: Balič — Tablet balírna (PU-03, FP-9, FP-10, AK-4)
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold text-[#231710]">
+                  Příjem schválených šarží, navážení a balení
+                </h2>
+                <p className="text-sm text-[#6E5646] mt-0.5">
+                  Zkontrolujte digitální protokol kvality od pražiče, potvrďte fyzické převzetí a zadejte
+                  navážené balíčky. Systém sám rozliší expedici objednávky od naskladnění (FP-10).
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <h3 className="font-bold text-lg text-[#231710] flex items-center gap-2">
+                <Icon name="package" className="w-5 h-5 text-blue-600" /> Příchozí schválené šarže k zabalení (
+                {approvedBatches.length})
+              </h3>
+
+              {approvedBatches.length === 0 ? (
+                <div className="bg-white rounded-2xl p-8 border border-[#E6DCD0] text-center text-sm text-[#6E5646]">
+                  V balírně momentálně nečeká žádná nová schválená šarže od pražiče.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {approvedBatches.map((batch) => {
+                    const coffee = state.coffeeTypes.find((c) => c.id === batch.id_druhu);
+                    const form = getPackForm(batch);
+                    const isAccepted = !!confirmedReceipts[batch.id_sarze];
+
+                    return (
+                      <div
+                        key={batch.id_sarze}
+                        className="bg-white rounded-2xl p-5 border-2 border-blue-400 shadow-md space-y-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F0E8DD]">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-900 font-mono font-bold text-xs">
+                                {batch.kod_sarze}
+                              </span>
+                              {batch.id_objednavky ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
+                                  🎯 Na objednávku {batch.cislo_objednavky}
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
+                                  📦 Doplnění skladu
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="font-bold text-lg text-[#231710] mt-1">
+                              {coffee?.nazev_kavy}
+                            </h4>
+                          </div>
+                          <div className="text-right text-xs text-[#6E5646]">
+                            <div>Požadavek:</div>
+                            <strong className="text-sm text-[#231710]">
+                              {batch.cilovy_pocet_balicku}× {batch.gramaz_g} g
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-200 space-y-1.5">
+                          <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                            <Icon name="check-circle-2" className="w-4 h-4 text-emerald-600" /> Digitální protokol kvality
+                            (Schváleno pražičem)
+                          </div>
+                          {batch.kontroly.map((k) => (
+                            <div key={k.id_kontroly} className="text-xs text-[#2C1E16] flex justify-between">
+                              <span>
+                                • {k.typ_kontroly === 'Prubezna' ? 'Průběžná' : 'Finální'} ({k.cas_mereni})
+                              </span>
+                              <span className="font-mono font-semibold">
+                                {k.teplota_c} °C | {k.vlhkost_pct} % | {k.vysledek}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        {!isAccepted ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmedReceipts((prev) => ({ ...prev, [batch.id_sarze]: true }))
+                            }
+                            className="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition"
+                          >
+                            1. Potvrdit fyzické převzetí šarže do balírny
+                          </button>
+                        ) : (
+                          <div className="space-y-3 bg-[#FAF7F2] p-3.5 rounded-xl border border-[#E6DCD0]">
+                            <div className="text-xs font-bold text-emerald-800">
+                              ✓ Šarže fyzicky převzata do balírny
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs font-semibold text-[#5A4334] mb-1">
+                                  Navážená hmotnost (kg)
+                                </label>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  value={form.navazena_hmotnost_kg}
+                                  onChange={(e) =>
+                                    updatePackForm(batch, { navazena_hmotnost_kg: e.target.value })
+                                  }
+                                  className="w-full px-3 py-2.5 rounded-xl border border-[#D8CBB8] bg-white text-sm font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-semibold text-[#5A4334] mb-1">
+                                  Počet balíčků ({batch.gramaz_g} g)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={form.pocet_balicku}
+                                  onChange={(e) =>
+                                    updatePackForm(batch, { pocet_balicku: e.target.value })
+                                  }
+                                  className="w-full px-3 py-2.5 rounded-xl border border-[#D8CBB8] bg-white text-sm font-bold"
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onPackBatch(batch.id_sarze, form)}
+                              className="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2"
+                            >
+                              <Icon name="check" className="w-5 h-5" /> 2. Dokončit zabalení (
+                              {batch.id_objednavky ? 'Předat k expedici' : 'Naskladnit'})
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-3">
+              <h3 className="font-bold text-base text-[#231710]">
+                Historie zabalených šarží ({packedBatches.length})
+              </h3>
+              {packedBatches.length === 0 ? (
+                <p className="text-xs text-[#6E5646]">Zatím nebyla zabalena žádná šarže.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E6DCD0] uppercase text-[#6E5646]">
+                        <th className="py-2 px-3">Kód šarže</th>
+                        <th className="py-2 px-3">Káva</th>
+                        <th className="py-2 px-3">Zabaleno</th>
+                        <th className="py-2 px-3">Zařazení (Brána FP-10)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F2ECE4]">
+                      {packedBatches.map((b) => {
+                        const coffee = state.coffeeTypes.find((c) => c.id === b.id_druhu);
+                        return (
+                          <tr key={b.id_sarze}>
+                            <td className="py-2.5 px-3 font-mono font-bold">{b.kod_sarze}</td>
+                            <td className="py-2.5 px-3">{coffee?.nazev_kavy}</td>
+                            <td className="py-2.5 px-3 font-semibold">
+                              {b.zabaleno_ks || b.cilovy_pocet_balicku}× {b.gramaz_g} g ({b.vystupni_hmotnost_kg} kg)
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {b.id_objednavky ? (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                                  Expedice pro {b.cislo_objednavky}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                                  Naskladněno na sklad
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      // ========================================================================
+      // 5. POHLED SPRÁVCE
+      // ========================================================================
+      function AdminView({ state, onRunMorningCron, onUpdateLimits, onResetDemo }) {
+        const [limitEdits, setLimitEdits] = useState({});
+
+        const financialReport = useMemo(() => {
+          const rejectedBatches = state.batches.filter((b) => b.stav === 'Vyrazena');
+
+          const rejectedDetails = rejectedBatches.map((batch) => {
+            const coffee = state.coffeeTypes.find((c) => c.id === batch.id_druhu);
+            const lossKc = calculateBatchLoss(batch, coffee);
+            return {
+              ...batch,
+              coffeeName: coffee?.nazev_kavy || 'Neznámá káva',
+              lossKc
+            };
+          });
+
+          const generalScrapLoss = rejectedDetails
+            .filter((b) => !b.id_objednavky)
+            .reduce((sum, b) => sum + b.lossKc, 0);
+
+          const orderRows = state.orders.map((order) => {
+            const revenue = order.celkova_cena;
+            const cogs = order.polozky.reduce((sum, it) => {
+              const coffee = state.coffeeTypes.find((c) => c.id === it.id_druhu);
+              return sum + calculateItemCost(coffee, it.gramaz_g, it.pocet_ks);
+            }, 0);
+
+            const orderScrapBatches = rejectedDetails.filter(
+              (b) => b.id_objednavky === order.id_objednavky
+            );
+            const orderScrapLoss = orderScrapBatches.reduce((sum, b) => sum + b.lossKc, 0);
+
+            const netProfit = revenue - cogs - orderScrapLoss;
+            const marginPct = revenue > 0 ? Math.round((netProfit / revenue) * 100) : 0;
+
+            return {
+              order,
+              revenue,
+              cogs,
+              orderScrapLoss,
+              orderScrapCount: orderScrapBatches.length,
+              netProfit,
+              marginPct
+            };
+          });
+
+          const totalRevenue = orderRows.reduce((sum, r) => sum + r.revenue, 0);
+          const paidRevenue = orderRows
+            .filter((r) => r.order.stav_platby === 'Zaplaceno')
+            .reduce((sum, r) => sum + r.revenue, 0);
+          const totalCogs = orderRows.reduce((sum, r) => sum + r.cogs, 0);
+          const totalScrapLoss = rejectedDetails.reduce((sum, b) => sum + b.lossKc, 0);
+          const totalLossKg = rejectedDetails.reduce((sum, b) => sum + (b.vstupni_hmotnost_kg || 0), 0);
+          const totalNetResult = totalRevenue - totalCogs - totalScrapLoss;
+
+          const completedOrders = state.orders.filter((o) => o.stav === 'Dokoncena');
+          const withinOneDayCount = completedOrders.filter((o) => {
+            if (!o.datum_dokonceni || !o.datum_vytvoreni) return true;
+            const diffHours =
+              (new Date(o.datum_dokonceni) - new Date(o.datum_vytvoreni)) / (1000 * 60 * 60);
+            return diffHours <= 24;
+          }).length;
+          const withinOneDayPct =
+            completedOrders.length > 0
+              ? Math.round((withinOneDayCount / completedOrders.length) * 100)
+              : 100;
+
+          return {
+            orderRows,
+            rejectedDetails,
+            totalRevenue,
+            paidRevenue,
+            totalCogs,
+            totalScrapLoss,
+            generalScrapLoss,
+            totalLossKg: Number(totalLossKg.toFixed(2)),
+            totalNetResult,
+            completedCount: completedOrders.length,
+            totalOrders: state.orders.length,
+            withinOneDayPct
+          };
+        }, [state]);
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-800 bg-purple-100 px-2.5 py-1 rounded-full mb-1.5">
+                  <Icon name="shield-check" className="w-3.5 h-3.5" /> Role: Správce / Admin (FP-3, FP-4, FP-12, FP-13, Ekonomika procesu)
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold text-[#231710]">
+                  Finanční přehled výdělků a ztrát, CRON 7:00 a skladové limity
+                </h2>
+                <p className="text-sm text-[#6E5646] mt-0.5">
+                  Kompletní ekonomická bilance každé objednávky (tržby, náklady na suroviny a obaly,
+                  ztráty z vyřazených šarží) a řízení automatizace.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={onRunMorningCron}
+                  className="px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm shadow-sm flex items-center gap-2 transition"
+                >
+                  <Icon name="play" className="w-4 h-4" /> Simulovat ranní kontrolu 7:00 (CRON)
+                </button>
+                <button
+                  onClick={onResetDemo}
+                  className="px-4 py-3 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-bold text-xs sm:text-sm shadow-sm flex items-center gap-2 transition"
+                >
+                  <Icon name="refresh-cw" className="w-4 h-4" /> Resetovat demo data
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-2xl p-4 border border-[#E6DCD0] shadow-sm">
+                <div className="text-xs font-semibold text-[#6E5646] flex items-center justify-between">
+                  <span>Celkové tržby z objednávek</span>
+                  <Icon name="shopping-bag" className="w-4 h-4 text-amber-600" />
+                </div>
+                <div className="text-2xl font-extrabold text-[#231710] mt-2">
+                  {financialReport.totalRevenue.toLocaleString('cs-CZ')} Kč
+                </div>
+                <div className="text-xs text-emerald-700 font-semibold mt-1">
+                  Uhrazeno: {financialReport.paidRevenue.toLocaleString('cs-CZ')} Kč ({financialReport.completedCount}/{financialReport.totalOrders} obj.)
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-4 border border-[#E6DCD0] shadow-sm">
+                <div className="text-xs font-semibold text-[#6E5646] flex items-center justify-between">
+                  <span>Výrobní náklady (COGS)</span>
+                  <Icon name="scale" className="w-4 h-4 text-stone-600" />
+                </div>
+                <div className="text-2xl font-extrabold text-stone-800 mt-2">
+                  −{financialReport.totalCogs.toLocaleString('cs-CZ')} Kč
+                </div>
+                <div className="text-xs text-[#6E5646] mt-1">
+                  Nepražená zrna + obaly a práce
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-4 border border-red-200 shadow-sm">
+                <div className="text-xs font-semibold text-red-800 flex items-center justify-between">
+                  <span>Celkové ztráty (Zmetky FP-8)</span>
+                  <Icon name="trending-down" className="w-4 h-4 text-red-600" />
+                </div>
+                <div className="text-2xl font-extrabold text-red-700 mt-2">
+                  −{financialReport.totalScrapLoss.toLocaleString('cs-CZ')} Kč
+                </div>
+                <div className="text-xs text-red-600 font-medium mt-1">
+                  Vyřazeno {financialReport.rejectedDetails.length} šarží ({financialReport.totalLossKg} kg zrn)
+                </div>
+              </div>
+
+              <div
+                className={`rounded-2xl p-4 border-2 shadow-sm ${
+                  financialReport.totalNetResult >= 0
+                    ? 'bg-emerald-50/70 border-emerald-400'
+                    : 'bg-red-50/70 border-red-400'
+                }`}
+              >
+                <div className="text-xs font-bold text-[#231710] flex items-center justify-between">
+                  <span>Čistý celkový výsledek</span>
+                  <Icon
+                    name="wallet"
+                    className={`w-4 h-4 ${
+                      financialReport.totalNetResult >= 0 ? 'text-emerald-700' : 'text-red-700'
+                    }`}
+                  />
+                </div>
+                <div
+                  className={`text-2xl font-extrabold mt-2 ${
+                    financialReport.totalNetResult >= 0 ? 'text-emerald-800' : 'text-red-700'
+                  }`}
+                >
+                  {financialReport.totalNetResult >= 0 ? '+' : ''}
+                  {financialReport.totalNetResult.toLocaleString('cs-CZ')} Kč
+                </div>
+                <div className="text-xs text-[#5A4334] font-medium mt-1">
+                  Součet všech výdělků po odečtení ztrát
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                    <Icon name="trending-up" className="w-5 h-5 text-emerald-700" /> Finanční bilance jednotlivých
+                    objednávek (Výdělky, Náklady a Ztráty)
+                  </h3>
+                  <p className="text-xs text-[#6E5646]">
+                    U každé objednávky je vypočítána tržba, náklad na zelená zrna + obaly a případná
+                    ztráta z neúspěšné šarže pražení pro danou objednávku.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 shrink-0">
+                  Vyřízeno do 1 dne: {financialReport.withinOneDayPct} %
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E6DCD0] text-xs uppercase text-[#6E5646]">
+                      <th className="py-2.5 px-3">Objednávka & Zákazník</th>
+                      <th className="py-2.5 px-3">Položky</th>
+                      <th className="py-2.5 px-3">Stav / Platba</th>
+                      <th className="py-2.5 px-3 text-right">Tržba</th>
+                      <th className="py-2.5 px-3 text-right">Náklady (COGS)</th>
+                      <th className="py-2.5 px-3 text-right">Ztráta (zmetky)</th>
+                      <th className="py-2.5 px-3 text-right">Čistý výdělek / ztráta</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F2ECE4]">
+                    {financialReport.orderRows.map((row) => {
+                      const { order, revenue, cogs, orderScrapLoss, orderScrapCount, netProfit, marginPct } =
+                        row;
+                      return (
+                        <tr key={order.id_objednavky} className="hover:bg-[#FAF7F2]">
+                          <td className="py-3 px-3 align-top">
+                            <div className="font-bold text-[#231710]">{order.cislo_objednavky}</div>
+                            <div className="text-xs text-[#6E5646]">{order.jmeno_zakaznika}</div>
+                          </td>
+                          <td className="py-3 px-3 text-xs space-y-0.5 align-top">
+                            {order.polozky.map((it) => {
+                              const coffee = state.coffeeTypes.find((c) => c.id === it.id_druhu);
+                              return (
+                                <div key={it.id_polozky}>
+                                  • {coffee?.nazev_kavy} ({it.gramaz_g}g) × <strong>{it.pocet_ks} ks</strong>
+                                </div>
+                              );
+                            })}
+                          </td>
+                          <td className="py-3 px-3 align-top space-y-1">
+                            <div>
+                              <OrderStatusBadge status={order.stav} />
+                            </div>
+                            <div className="text-[11px] font-semibold text-stone-600">
+                              {order.stav_platby}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right font-semibold align-top">
+                            {revenue.toLocaleString('cs-CZ')} Kč
+                          </td>
+                          <td className="py-3 px-3 text-right text-stone-600 align-top">
+                            −{cogs.toLocaleString('cs-CZ')} Kč
+                          </td>
+                          <td className="py-3 px-3 text-right align-top">
+                            {orderScrapLoss > 0 ? (
+                              <span className="text-red-700 font-bold">
+                                −{orderScrapLoss.toLocaleString('cs-CZ')} Kč ({orderScrapCount}×)
+                              </span>
+                            ) : (
+                              <span className="text-stone-400">0 Kč</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-right align-top">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-extrabold text-xs ${
+                                netProfit >= 0
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-red-100 text-red-900'
+                              }`}
+                            >
+                              {netProfit >= 0 ? '+' : ''}
+                              {netProfit.toLocaleString('cs-CZ')} Kč ({marginPct} %)
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-[#FAF5ED] border-t-2 border-[#D8CBB8] font-bold text-xs sm:text-sm">
+                      <td colSpan={3} className="py-3 px-3 text-[#231710]">
+                        CELKOVÝ SOUČET OBJEDNÁVEK
+                        {financialReport.generalScrapLoss > 0 && (
+                          <span className="block text-[11px] font-normal text-red-700">
+                            + Skladové/CRON zmetky mimo konkrétní objednávku: −
+                            {financialReport.generalScrapLoss.toLocaleString('cs-CZ')} Kč
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right text-[#231710]">
+                        {financialReport.totalRevenue.toLocaleString('cs-CZ')} Kč
+                      </td>
+                      <td className="py-3 px-3 text-right text-stone-700">
+                        −{financialReport.totalCogs.toLocaleString('cs-CZ')} Kč
+                      </td>
+                      <td className="py-3 px-3 text-right text-red-700">
+                        −{financialReport.totalScrapLoss.toLocaleString('cs-CZ')} Kč
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        <span
+                          className={`px-3 py-1 rounded-lg font-extrabold ${
+                            financialReport.totalNetResult >= 0
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-red-600 text-white'
+                          }`}
+                        >
+                          {financialReport.totalNetResult >= 0 ? '+' : ''}
+                          {financialReport.totalNetResult.toLocaleString('cs-CZ')} Kč
+                        </span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-red-200 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-base text-red-950 flex items-center gap-2">
+                  <Icon name="x-circle" className="w-5 h-5 text-red-600" /> Evidence ztrát z vyřazených šarží (FP-8 /
+                  AK-3) ({financialReport.rejectedDetails.length})
+                </h3>
+                <span className="text-xs font-bold text-red-700">
+                  Celková ztráta ze zmetků: −{financialReport.totalScrapLoss.toLocaleString('cs-CZ')} Kč
+                </span>
+              </div>
+
+              {financialReport.rejectedDetails.length === 0 ? (
+                <div className="text-xs text-[#6E5646] bg-[#FAF7F2] p-4 rounded-xl border border-dashed border-[#D8CBB8]">
+                  Zatím nebyla vyřazena žádná nekvalitní šarže. (Otestujte v roli Pražiče kliknutím na
+                  „Nevyhovuje (NOK)“.)
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-red-100 uppercase text-red-900">
+                        <th className="py-2 px-3">Kód šarže</th>
+                        <th className="py-2 px-3">Druh kávy</th>
+                        <th className="py-2 px-3">Vazba na objednávku</th>
+                        <th className="py-2 px-3">Důvod vyřazení</th>
+                        <th className="py-2 px-3 text-right">Zničené suroviny</th>
+                        <th className="py-2 px-3 text-right">Finanční ztráta</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-red-50">
+                      {financialReport.rejectedDetails.map((b) => (
+                        <tr key={b.id_sarze} className="hover:bg-red-50/40">
+                          <td className="py-2.5 px-3 font-mono font-bold">{b.kod_sarze}</td>
+                          <td className="py-2.5 px-3 font-semibold">{b.coffeeName}</td>
+                          <td className="py-2.5 px-3">
+                            {b.cislo_objednavky ? (
+                              <span className="font-bold text-amber-900">{b.cislo_objednavky}</span>
+                            ) : (
+                              <span className="text-stone-500">Skladová zásoba (CRON)</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-red-800">{b.duvod_vyrazeni}</td>
+                          <td className="py-2.5 px-3 text-right">{b.vstupni_hmotnost_kg} kg zrn</td>
+                          <td className="py-2.5 px-3 text-right font-extrabold text-red-700">
+                            −{b.lossKc.toLocaleString('cs-CZ')} Kč
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                    <Icon name="sliders" className="w-5 h-5 text-amber-700" /> Skladová evidence a minimální limity
+                    (FP-12)
+                  </h3>
+                  <p className="text-xs text-[#6E5646]">
+                    Úpravou minimálních limitů ovlivníte vyhodnocení ranní automatické kontroly v 7:00
+                    (ST-01 a ST-02).
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E6DCD0] text-xs uppercase text-[#6E5646]">
+                      <th className="py-2.5 px-3">Druh kávy</th>
+                      <th className="py-2.5 px-3">Nepražená zrna</th>
+                      <th className="py-2.5 px-3">Min. limit zrn (kg)</th>
+                      <th className="py-2.5 px-3">Balíčky 250g (volné / rez.)</th>
+                      <th className="py-2.5 px-3">Balíčky 500g / 1000g</th>
+                      <th className="py-2.5 px-3">Min. limit 250g (ks)</th>
+                      <th className="py-2.5 px-3 text-right">Akce</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F2ECE4]">
+                    {state.coffeeTypes.map((coffee) => {
+                      const green = state.greenBeanStock.find((g) => g.id_druhu === coffee.id);
+                      const pkg250 = state.packageStock.find(
+                        (p) => p.id_druhu === coffee.id && p.gramaz_g === 250
+                      );
+                      const pkg500 = state.packageStock.find(
+                        (p) => p.id_druhu === coffee.id && p.gramaz_g === 500
+                      );
+                      const pkg1000 = state.packageStock.find(
+                        (p) => p.id_druhu === coffee.id && p.gramaz_g === 1000
+                      );
+
+                      const edit = limitEdits[coffee.id] || {
+                        min_balicku: coffee.min_limit_balicku_ks,
+                        min_zrn: coffee.min_limit_neprazenych_kg
+                      };
+
+                      const isGreenLow =
+                        (green?.aktualni_mnozstvi_kg || 0) < coffee.min_limit_neprazenych_kg;
+                      const isPkgLow = (pkg250?.dostupne_ks || 0) < coffee.min_limit_balicku_ks;
+
+                      return (
+                        <tr key={coffee.id} className="hover:bg-[#FAF7F2]">
+                          <td className="py-3 px-3 font-bold text-[#231710]">{coffee.nazev_kavy}</td>
+                          <td className="py-3 px-3">
+                            <span
+                              className={`font-bold px-2 py-0.5 rounded-full text-xs ${
+                                isGreenLow
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {green?.aktualni_mnozstvi_kg} kg
+                            </span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <input
+                              type="number"
+                              min="1"
+                              value={edit.min_zrn}
+                              onChange={(e) =>
+                                setLimitEdits((prev) => ({
+                                  ...prev,
+                                  [coffee.id]: { ...edit, min_zrn: e.target.value }
+                                }))
+                              }
+                              className="w-20 px-2 py-1 rounded-lg border border-[#D8CBB8] text-xs font-bold"
+                            />
+                          </td>
+                          <td className="py-3 px-3">
+                            <span
+                              className={`font-bold px-2 py-0.5 rounded-full text-xs ${
+                                isPkgLow
+                                  ? 'bg-amber-100 text-amber-900'
+                                  : 'bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {pkg250?.dostupne_ks || 0} ks
+                            </span>
+                            <span className="text-xs text-stone-500 ml-1">
+                              (rez. {pkg250?.rezervovane_ks || 0})
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-xs text-[#5A4334]">
+                            500g: <strong>{pkg500?.dostupne_ks || 0} ks</strong> | 1kg:{' '}
+                            <strong>{pkg1000?.dostupne_ks || 0} ks</strong>
+                          </td>
+                          <td className="py-3 px-3">
+                            <input
+                              type="number"
+                              min="1"
+                              value={edit.min_balicku}
+                              onChange={(e) =>
+                                setLimitEdits((prev) => ({
+                                  ...prev,
+                                  [coffee.id]: { ...edit, min_balicku: e.target.value }
+                                }))
+                              }
+                              className="w-20 px-2 py-1 rounded-lg border border-[#D8CBB8] text-xs font-bold"
+                            />
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            <button
+                              onClick={() =>
+                                onUpdateLimits(coffee.id, edit.min_balicku, edit.min_zrn)
+                              }
+                              className="px-3 py-1.5 rounded-lg bg-[#231710] hover:bg-amber-700 text-white text-xs font-semibold transition"
+                            >
+                              Uložit limity
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 border border-[#E6DCD0] shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-base text-[#231710] flex items-center gap-2">
+                  <Icon name="history" className="w-5 h-5 text-amber-700" /> Systémový auditní log událostí (
+                  {state.auditLogs.length})
+                </h3>
+                <span className="text-xs text-[#6E5646]">
+                  Chronologický záznam průchodu procesem TO-BE
+                </span>
+              </div>
+
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {state.auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      log.typ === 'error'
+                        ? 'bg-red-50/70 border-red-200 text-red-950'
+                        : log.typ === 'warning'
+                        ? 'bg-amber-50/70 border-amber-200 text-amber-950'
+                        : log.typ === 'success'
+                        ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
+                        : 'bg-[#FAF7F2] border-[#E6DCD0] text-[#2C1E16]'
+                    }`}
+                  >
+                    <div className="flex items-start sm:items-center gap-2.5">
+                      <span className="font-mono text-[11px] text-stone-500 shrink-0">
+                        {formatTimeOnly(log.cas)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white/80 border border-black/10 font-bold text-[11px] shrink-0">
+                        {log.role}
+                      </span>
+                      <span className="leading-relaxed">{log.udalost}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // ========================================================================
+      // POMOCNÉ KOMPONENTY (ODZNAK STAVU A MODÁLNÍ ÚČTENKA)
+      // ========================================================================
+
+      function OrderStatusBadge({ status }) {
+        if (status === 'KExpedici') {
+          return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+              <Icon name="check-circle-2" className="w-3.5 h-3.5" /> K expedici
+            </span>
+          );
+        }
+        if (status === 'CekaNaPrazeni') {
+          return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900">
+              <Icon name="flame" className="w-3.5 h-3.5" /> Čeká na pražení
+            </span>
+          );
+        }
+        if (status === 'Dokoncena') {
+          return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-stone-200 text-stone-800">
+              <Icon name="check" className="w-3.5 h-3.5" /> Dokončeno
+            </span>
+          );
+        }
+        return <span className="text-xs font-semibold">{status}</span>;
+      }
+
+      function ReceiptModal({ receipt, onClose }) {
+        return (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#E6DCD0] space-y-4">
+              <div className="flex items-center justify-between border-b border-dashed border-stone-300 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-amber-600 text-white flex items-center justify-center">
+                    <Icon name="coffee" className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-sm text-[#231710]">PRAŽÍRNA ZRNKO s.r.o.</div>
+                    <div className="text-[11px] text-stone-500">Daňový doklad o zaplacení (ST-04)</div>
+                  </div>
+                </div>
+                <span className="font-mono text-xs font-bold bg-stone-100 px-2.5 py-1 rounded-lg">
+                  {receipt.cislo_dokladu}
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs text-[#2C1E16]">
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Číslo objednávky:</span>
+                  <span className="font-bold">{receipt.cislo_objednavky}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Zákazník:</span>
+                  <span className="font-semibold">{receipt.jmeno_zakaznika}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Datum vystavení:</span>
+                  <span>{formatDateTime(receipt.datum_vystaveni)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Způsob úhrady:</span>
+                  <span className="font-semibold">{receipt.zpusob_platby}</span>
+                </div>
+              </div>
+
+              <div className="bg-[#FAF7F2] rounded-xl p-3.5 border border-[#E6DCD0] space-y-2">
+                <div className="space-y-1">
+                  {(receipt.polozky_popis || [receipt.polozka_popis]).map((line, idx) => (
+                    <div key={idx} className="text-xs font-semibold text-[#231710]">
+                      • {line}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex justify-between items-baseline pt-2 border-t border-[#E0D5C5]">
+                  <span className="text-xs font-bold uppercase text-stone-500">Celkem uhrazeno</span>
+                  <span className="text-xl font-extrabold text-emerald-800">{receipt.castka} Kč</span>
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  onClick={() => window.print()}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Icon name="printer" className="w-4 h-4" /> Tisk / PDF
+                </button>
+                <button
+                  onClick={onClose}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs"
+                >
+                  Zavřít doklad
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
